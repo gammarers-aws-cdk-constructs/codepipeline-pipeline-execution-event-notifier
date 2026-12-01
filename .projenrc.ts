@@ -12,7 +12,7 @@ const project = new ProjenCdkConstructLibrary({
     'lambda-failure-detector@^0.2.3',
   ],
   devDeps: [
-    '@gammarers/projen-projects@^0.5.10',
+    '@gammarers/projen-projects@^0.8.3',
     '@types/aws-lambda@^8.10.162',
     '@aws-sdk/client-codepipeline@^3.1080.0',
     '@aws-sdk/client-sns@^3.1080.0',
