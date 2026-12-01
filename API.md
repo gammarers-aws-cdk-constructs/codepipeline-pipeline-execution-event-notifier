@@ -4,6 +4,8 @@
 
 ### CodePipelinePipelineExecutionEventNotifier <a name="CodePipelinePipelineExecutionEventNotifier" id="codepipeline-pipeline-execution-event-notifier.CodePipelinePipelineExecutionEventNotifier"></a>
 
+- *Implements:* constructs.IConstruct, constructs.IDependable
+
 Provisions an EventBridge rule that listens for CodePipeline execution STARTED events, then invokes a durable notifier Lambda which publishes execution state changes to an SNS topic.
 
 #### Initializers <a name="Initializers" id="codepipeline-pipeline-execution-event-notifier.CodePipelinePipelineExecutionEventNotifier.Initializer"></a>
