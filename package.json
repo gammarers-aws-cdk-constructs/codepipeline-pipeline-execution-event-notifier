@@ -69,7 +69,7 @@
     "jsii-pacmak": "^1.143.0",
     "jsii-rosetta": "6.0.x",
     "lambda-failure-detector": "0.2.3",
-    "projen": "^0.105.24",
+    "projen": "^0.105.34",
     "strict-env-resolver": "^0.8.1",
     "ts-jest": "^29.4.15",
     "ts-node": "^10.9.2",
