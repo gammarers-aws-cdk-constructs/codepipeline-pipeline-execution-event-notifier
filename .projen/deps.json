@@ -17,12 +17,12 @@
     },
     {
       "name": "@aws/durable-execution-sdk-js",
-      "version": "^2.7.1",
+      "version": "^3.2.0",
       "type": "build"
     },
     {
       "name": "@gammarers/projen-projects",
-      "version": "^0.8.3",
+      "version": "^0.9.1",
       "type": "build"
     },
     {
@@ -129,7 +129,7 @@
     },
     {
       "name": "strict-env-resolver",
-      "version": "^0.8.1",
+      "version": "^0.10.2",
       "type": "build"
     },
     {
@@ -151,18 +151,23 @@
       "type": "peer"
     },
     {
-      "name": "construct-resource-criteria",
-      "version": "^0.2.0",
-      "type": "peer"
-    },
-    {
       "name": "constructs",
       "version": "^10.5.1",
       "type": "peer"
     },
     {
       "name": "lambda-failure-detector",
+      "version": "^0.4.3",
+      "type": "peer"
+    },
+    {
+      "name": "lambda-saturation-detector",
       "version": "^0.2.3",
+      "type": "peer"
+    },
+    {
+      "name": "resource-criteria-validator",
+      "version": "^0.4.0",
       "type": "peer"
     }
   ],

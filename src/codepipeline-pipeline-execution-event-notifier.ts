@@ -2,18 +2,15 @@ import { Duration, RemovalPolicy, Stack } from 'aws-cdk-lib';
 import { Rule, type EventPattern } from 'aws-cdk-lib/aws-events';
 import { LambdaFunction } from 'aws-cdk-lib/aws-events-targets';
 import { PolicyStatement } from 'aws-cdk-lib/aws-iam';
-import { LogGroup, RetentionDays } from 'aws-cdk-lib/aws-logs';
+import { FilterPattern, LogGroup, RetentionDays } from 'aws-cdk-lib/aws-logs';
 import { Topic, type ITopic } from 'aws-cdk-lib/aws-sns';
-import {
-  ConstructResourceCriteria,
-  type ConstructResourceTagCriteria,
-} from 'construct-resource-criteria';
 import { Construct } from 'constructs';
+import { LambdaFailureDetector } from 'lambda-failure-detector';
+import { LambdaSaturationDetector } from 'lambda-saturation-detector';
 import {
-  createLambdaFailureDetector,
-  type LambdaFailureDetection,
-  type LogFailureFilter,
-} from 'lambda-failure-detector';
+  ResourceCriteriaValidator,
+  type ConstructResourceTagCriteria,
+} from 'resource-criteria-validator';
 import { NotifierFunction } from './funcs/notifier-function';
 import {
   DEFAULT_MAX_WAIT_MINUTES,
@@ -23,6 +20,7 @@ import {
   ENV_TARGET_PIPELINE_ARNS,
   ENV_TARGET_PIPELINE_TAGS,
   ENV_WAIT_INTERVAL_SECONDS,
+  PIPELINE_EXECUTION_NOTIFIER_FAILED_EVENT,
   PIPELINE_EXECUTION_WAIT_TIMED_OUT_EVENT,
 } from './settings/consts';
 
@@ -42,6 +40,18 @@ const DEFAULT_DURABLE_RETENTION_DAYS = 14;
 const NOTIFIER_ALIAS_NAME = 'live';
 
 /**
+ * p95 Duration alarm fires at this fraction of the notifier function timeout.
+ * The alarm watches an invocation segment that is not suspended in a durable wait.
+ */
+const DURATION_P95_TIMEOUT_RATIO = 0.8;
+
+/**
+ * p99 Duration alarm fires at this fraction of the notifier function timeout.
+ * The alarm watches an invocation segment that is not suspended in a durable wait.
+ */
+const DURATION_P99_TIMEOUT_RATIO = 0.9;
+
+/**
  * CloudWatch Logs retention for the notifier Lambda.
  * Kept after a successful create so a deleted or replaced stack can still be investigated.
  */
@@ -53,16 +63,34 @@ const NOTIFIER_LOG_RETENTION = RetentionDays.ONE_MONTH;
 const NOTIFIER_FAILURE_METRIC_NAMESPACE = 'CodePipelinePipelineExecutionEventNotifier';
 
 /**
- * Log metric filters for business failures that do not increment Lambda `Errors`.
+ * Log metric filter for a wait that ends without a terminal status.
+ * That log does not increment Lambda `Errors`.
  */
-const NOTIFIER_LOG_FAILURE_FILTERS: LogFailureFilter[] = [
-  {
-    id: PIPELINE_EXECUTION_WAIT_TIMED_OUT_EVENT,
-    filterPattern: `"${PIPELINE_EXECUTION_WAIT_TIMED_OUT_EVENT}"`,
-    metricNamespace: NOTIFIER_FAILURE_METRIC_NAMESPACE,
-    metricName: PIPELINE_EXECUTION_WAIT_TIMED_OUT_EVENT,
-  },
-];
+const NOTIFIER_WAIT_TIMED_OUT_LOG_FILTER = Object.freeze({
+  id: PIPELINE_EXECUTION_WAIT_TIMED_OUT_EVENT,
+  filterPattern: FilterPattern.literal(`"${PIPELINE_EXECUTION_WAIT_TIMED_OUT_EVENT}"`),
+  metricNamespace: NOTIFIER_FAILURE_METRIC_NAMESPACE,
+  metricName: PIPELINE_EXECUTION_WAIT_TIMED_OUT_EVENT,
+});
+
+/**
+ * Log metric filter for a thrown notifier failure.
+ * The handler logs this token and rethrows the same error.
+ */
+const NOTIFIER_FAILED_LOG_FILTER = Object.freeze({
+  id: PIPELINE_EXECUTION_NOTIFIER_FAILED_EVENT,
+  filterPattern: FilterPattern.literal(`"${PIPELINE_EXECUTION_NOTIFIER_FAILED_EVENT}"`),
+  metricNamespace: NOTIFIER_FAILURE_METRIC_NAMESPACE,
+  metricName: PIPELINE_EXECUTION_NOTIFIER_FAILED_EVENT,
+});
+
+/**
+ * Log metric filters for notifier business failures.
+ */
+const NOTIFIER_LOG_FAILURE_FILTERS = Object.freeze([
+  NOTIFIER_WAIT_TIMED_OUT_LOG_FILTER,
+  NOTIFIER_FAILED_LOG_FILTER,
+] as const);
 
 /**
  * Selection criteria for pipelines that should trigger notifications.
@@ -88,7 +116,45 @@ export interface TargetPipeline {
  * Alarms are created only when `enabled` is true.
  * This construct does not create an SNS topic for those alarms.
  */
-export interface CodePipelinePipelineExecutionEventNotifierFailureDetectionProps extends LambdaFailureDetection {}
+export interface CodePipelinePipelineExecutionEventNotifierFailureDetectionProps {
+  /**
+   * Create CloudWatch alarms for Lambda errors, throttles, and notifier log tokens when true.
+   *
+   * @default false
+   */
+  readonly enabled?: boolean;
+
+  /**
+   * Existing SNS topic notified when a failure alarm enters ALARM.
+   * Omit it to create the alarms without an action.
+   *
+   * @default no alarm action
+   */
+  readonly alarmTopic?: ITopic;
+}
+
+/**
+ * Opt-in Duration alarms for {@link CodePipelinePipelineExecutionEventNotifier}.
+ * Alarms are created only when `enabled` is true.
+ * They watch each invocation segment that is not suspended in a durable wait.
+ * This construct does not create an SNS topic for those alarms.
+ */
+export interface CodePipelinePipelineExecutionEventNotifierSaturationDetectionProps {
+  /**
+   * Create p95 and p99 Duration alarms when true.
+   *
+   * @default false
+   */
+  readonly enabled?: boolean;
+
+  /**
+   * Existing SNS topic notified when a Duration alarm enters ALARM.
+   * Omit it to create the alarms without an action.
+   *
+   * @default no alarm action
+   */
+  readonly alarmTopic?: ITopic;
+}
 
 /**
  * Properties for {@link CodePipelinePipelineExecutionEventNotifier}.
@@ -100,7 +166,10 @@ export interface CodePipelinePipelineExecutionEventNotifierProps {
   readonly targetPipeline: TargetPipeline;
 
   /**
-   * SNS topic that receives CodePipeline execution notifications.
+   * SNS topic that receives CodePipeline execution notification emails.
+   * The subject is `[account] pipeline status action`.
+   * The body places one sentence between the title and the field list.
+   * The list has status, observed time, execution id, pipeline, region, and account.
    * Subscriptions (email/HTTP/etc.) are intentionally not managed by this construct.
    *
    * @default - a new topic is created
@@ -152,6 +221,16 @@ export interface CodePipelinePipelineExecutionEventNotifierProps {
    * @default failure detection is omitted and no alarms are created
    */
   readonly failureDetection?: CodePipelinePipelineExecutionEventNotifierFailureDetectionProps;
+
+  /**
+   * Opt-in Duration alarms for the notifier Lambda.
+   * The alarms use the same timeout as the function.
+   * They watch each invocation segment that is not suspended in a durable wait, not the durable `executionTimeout`.
+   * Pass an existing topic as `alarmTopic` when the alarms should notify.
+   *
+   * @default saturation detection is omitted and no Duration alarms are created
+   */
+  readonly saturationDetection?: CodePipelinePipelineExecutionEventNotifierSaturationDetectionProps;
 }
 
 /**
@@ -177,7 +256,7 @@ const resolveTargetPipelineArns = (arns: string[] | undefined): string[] | undef
       throw new Error('targetPipeline.arns must be a non-empty array of ARNs');
     }
     if (seenArns.has(arn)) {
-      throw new Error(`targetPipeline.arns contains duplicate ARN: ${arn}`);
+      throw new Error('targetPipeline.arns contains a duplicate ARN');
     }
     seenArns.add(arn);
     normalized.push(arn);
@@ -188,11 +267,12 @@ const resolveTargetPipelineArns = (arns: string[] | undefined): string[] | undef
 
 /**
  * Provisions an EventBridge rule that listens for CodePipeline execution STARTED events,
- * then invokes a durable notifier Lambda which publishes execution state changes to an SNS topic.
+ * then invokes a durable notifier Lambda which publishes each execution status to an SNS topic
+ * as an email subject and a text body.
  */
 export class CodePipelinePipelineExecutionEventNotifier extends Construct {
   /**
-   * SNS topic that receives CodePipeline execution notifications.
+   * SNS topic that receives CodePipeline execution notification emails.
    */
   public readonly topic: ITopic;
 
@@ -204,7 +284,7 @@ export class CodePipelinePipelineExecutionEventNotifier extends Construct {
   constructor(scope: Construct, id: string, props: CodePipelinePipelineExecutionEventNotifierProps) {
     super(scope, id);
 
-    const targetPipelineTags = ConstructResourceCriteria.resolveTagCriteria(props.targetPipeline.tags, {
+    const targetPipelineTags = ResourceCriteriaValidator.resolveTagCriteria(props.targetPipeline.tags, {
       propPath: 'targetPipeline.tags',
     });
     const targetPipelineArns = resolveTargetPipelineArns(props.targetPipeline.arns);
@@ -255,12 +335,27 @@ export class CodePipelinePipelineExecutionEventNotifier extends Construct {
     const liveAlias = fn.addAlias(NOTIFIER_ALIAS_NAME);
 
     // Alarms use the caller's topic. The wait-timeout log does not increment Lambda Errors.
-    createLambdaFailureDetector(this, 'FailureDetector', {
-      failureDetection: props.failureDetection,
-      lambdaFunction: fn,
-      logGroup,
-      logFilters: NOTIFIER_LOG_FAILURE_FILTERS,
-    });
+    if (props.failureDetection?.enabled === true) {
+      new LambdaFailureDetector(this, 'FailureDetector', {
+        topic: props.failureDetection.alarmTopic,
+        lambdaFunction: fn,
+        logGroup,
+        logFailureFilters: [...NOTIFIER_LOG_FAILURE_FILTERS],
+      });
+    }
+
+    // Duration alarms use the function timeout. Durable waits are not part of that measurement.
+    if (props.saturationDetection?.enabled === true) {
+      new LambdaSaturationDetector(this, 'SaturationDetection', {
+        alarmTopic: props.saturationDetection.alarmTopic,
+        lambdaFunction: fn,
+        durationNearTimeout: {
+          timeout,
+          p95Ratio: DURATION_P95_TIMEOUT_RATIO,
+          p99Ratio: DURATION_P99_TIMEOUT_RATIO,
+        },
+      });
+    }
 
     // Allow the notifier to publish notifications and look up pipeline tags.
     this.topic.grantPublish(fn);

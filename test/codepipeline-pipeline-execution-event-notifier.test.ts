@@ -214,7 +214,7 @@ describe('CodePipelinePipelineExecutionEventNotifier', () => {
           { tagKey: 'Notify', tagValues: ['false'] },
         ],
       },
-    })).toThrow('targetPipeline.tags contains duplicate tagKey: Notify');
+    })).toThrow('targetPipeline.tags contains a duplicate tagKey.');
   });
 
   it.each([
@@ -246,7 +246,7 @@ describe('CodePipelinePipelineExecutionEventNotifier', () => {
         tags: defaultTargetPipeline.tags,
         arns: [pipelineArn, pipelineArn],
       },
-    })).toThrow(`targetPipeline.arns contains duplicate ARN: ${pipelineArn}`);
+    })).toThrow('targetPipeline.arns contains a duplicate ARN');
   });
 
   it('trims pipeline ARNs before storing them', () => {
@@ -272,139 +272,255 @@ describe('CodePipelinePipelineExecutionEventNotifier', () => {
       },
     });
   });
+});
 
-  describe('failure detection', () => {
-    it('creates no alarms when failure detection is omitted', () => {
-      const stack = new Stack(new App(), 'NoFailureDetection');
-      new CodePipelinePipelineExecutionEventNotifier(stack, 'Notifier', {
-        targetPipeline: defaultTargetPipeline,
-      });
-
-      const template = Template.fromStack(stack);
-      template.resourceCountIs('AWS::CloudWatch::Alarm', 0);
-      template.resourceCountIs('AWS::Logs::MetricFilter', 0);
+describe('CodePipelinePipelineExecutionEventNotifier failure detection', () => {
+  it('creates no alarms when failure detection is omitted', () => {
+    const stack = new Stack(new App(), 'NoFailureDetection');
+    new CodePipelinePipelineExecutionEventNotifier(stack, 'Notifier', {
+      targetPipeline: defaultTargetPipeline,
     });
 
-    it('alarms on Lambda errors, throttles, and the wait-timeout log without an alarm topic', () => {
-      const stack = new Stack(new App(), 'FailureDetection');
-      new CodePipelinePipelineExecutionEventNotifier(stack, 'Notifier', {
-        targetPipeline: defaultTargetPipeline,
-        failureDetection: {
-          enabled: true,
-        },
-      });
+    const template = Template.fromStack(stack);
+    template.resourceCountIs('AWS::CloudWatch::Alarm', 0);
+    template.resourceCountIs('AWS::Logs::MetricFilter', 0);
+  });
 
-      const template = Template.fromStack(stack);
-      template.resourceCountIs('AWS::CloudWatch::Alarm', 3);
-      template.resourceCountIs('AWS::Logs::MetricFilter', 1);
-      template.hasResourceProperties('AWS::Logs::MetricFilter', {
-        FilterPattern: '"PipelineExecutionWaitTimedOut"',
-        MetricTransformations: [
-          Match.objectLike({
-            MetricNamespace: 'CodePipelinePipelineExecutionEventNotifier',
-            MetricName: 'PipelineExecutionWaitTimedOut',
-          }),
-        ],
-      });
-      template.hasResourceProperties('AWS::CloudWatch::Alarm', {
-        Namespace: 'AWS/Lambda',
-        MetricName: 'Errors',
-      });
-      template.hasResourceProperties('AWS::CloudWatch::Alarm', {
-        Namespace: 'AWS/Lambda',
-        MetricName: 'Throttles',
-      });
-      const alarms = template.findResources('AWS::CloudWatch::Alarm');
-      for (const alarm of Object.values(alarms)) {
-        expect(alarm.Properties.AlarmActions).toBeUndefined();
-      }
+  it('alarms on Lambda errors, throttles, and the wait-timeout log without an alarm topic', () => {
+    const stack = new Stack(new App(), 'FailureDetection');
+    new CodePipelinePipelineExecutionEventNotifier(stack, 'Notifier', {
+      targetPipeline: defaultTargetPipeline,
+      failureDetection: {
+        enabled: true,
+      },
     });
 
-    it('notifies the caller topic when alarmTopic is set', () => {
-      const stack = new Stack(new App(), 'FailureDetectionTopic');
-      const alarmTopic = new Topic(stack, 'AlarmTopic');
-      new CodePipelinePipelineExecutionEventNotifier(stack, 'Notifier', {
-        targetPipeline: defaultTargetPipeline,
-        failureDetection: {
-          enabled: true,
-          alarmTopic,
-        },
-      });
+    const template = Template.fromStack(stack);
+    template.resourceCountIs('AWS::CloudWatch::Alarm', 4);
+    template.resourceCountIs('AWS::Logs::MetricFilter', 2);
+    template.hasResourceProperties('AWS::Logs::MetricFilter', {
+      FilterPattern: '"PipelineExecutionWaitTimedOut"',
+      MetricTransformations: [
+        Match.objectLike({
+          MetricNamespace: 'CodePipelinePipelineExecutionEventNotifier',
+          MetricName: 'PipelineExecutionWaitTimedOut',
+        }),
+      ],
+    });
+    template.hasResourceProperties('AWS::CloudWatch::Alarm', {
+      Namespace: 'AWS/Lambda',
+      MetricName: 'Errors',
+    });
+    template.hasResourceProperties('AWS::CloudWatch::Alarm', {
+      Namespace: 'AWS/Lambda',
+      MetricName: 'Throttles',
+    });
+    const alarms = template.findResources('AWS::CloudWatch::Alarm');
+    for (const alarm of Object.values(alarms)) {
+      expect(alarm.Properties.AlarmActions).toBeUndefined();
+    }
+  });
 
-      const template = Template.fromStack(stack);
-      const topicLogicalId = Object.keys(template.findResources('AWS::SNS::Topic')).find((id) => id.startsWith('AlarmTopic'));
-      expect(topicLogicalId).toBeDefined();
-      const alarms = template.findResources('AWS::CloudWatch::Alarm');
-      expect(Object.keys(alarms)).toHaveLength(3);
-      for (const alarm of Object.values(alarms)) {
-        expect(alarm.Properties.AlarmActions).toEqual([{ Ref: topicLogicalId }]);
-      }
+  it('notifies the caller topic when alarmTopic is set', () => {
+    const stack = new Stack(new App(), 'FailureDetectionTopic');
+    const alarmTopic = new Topic(stack, 'AlarmTopic');
+    new CodePipelinePipelineExecutionEventNotifier(stack, 'Notifier', {
+      targetPipeline: defaultTargetPipeline,
+      failureDetection: {
+        enabled: true,
+        alarmTopic,
+      },
+    });
+
+    const template = Template.fromStack(stack);
+    const topicLogicalId = Object.keys(template.findResources('AWS::SNS::Topic')).find((id) => id.startsWith('AlarmTopic'));
+    expect(topicLogicalId).toBeDefined();
+    const alarms = template.findResources('AWS::CloudWatch::Alarm');
+    expect(Object.keys(alarms)).toHaveLength(4);
+    for (const alarm of Object.values(alarms)) {
+      expect(alarm.Properties.AlarmActions).toEqual([{ Ref: topicLogicalId }]);
+    }
+  });
+});
+
+const durationAlarmThreshold = (timeout: Duration, ratio: number): number =>
+  Math.round(timeout.toMilliseconds() * ratio);
+
+describe('CodePipelinePipelineExecutionEventNotifier saturation detection', () => {
+  it('creates no duration alarms when saturation detection is omitted', () => {
+    const stack = new Stack(new App(), 'NoSaturationDetection');
+    new CodePipelinePipelineExecutionEventNotifier(stack, 'Notifier', {
+      targetPipeline: defaultTargetPipeline,
+    });
+
+    const template = Template.fromStack(stack);
+    template.resourceCountIs('AWS::CloudWatch::Alarm', 0);
+  });
+
+  it('creates no duration alarms when saturation detection is disabled', () => {
+    const stack = new Stack(new App(), 'SaturationDisabled');
+    new CodePipelinePipelineExecutionEventNotifier(stack, 'Notifier', {
+      targetPipeline: defaultTargetPipeline,
+      saturationDetection: {
+        enabled: false,
+      },
+    });
+
+    const template = Template.fromStack(stack);
+    template.resourceCountIs('AWS::CloudWatch::Alarm', 0);
+  });
+
+  it('alarms on duration near the function timeout without an alarm topic', () => {
+    const stack = new Stack(new App(), 'SaturationDetection');
+    const timeout = Duration.minutes(5);
+    new CodePipelinePipelineExecutionEventNotifier(stack, 'Notifier', {
+      targetPipeline: defaultTargetPipeline,
+      saturationDetection: {
+        enabled: true,
+      },
+    });
+
+    const template = Template.fromStack(stack);
+    template.resourceCountIs('AWS::CloudWatch::Alarm', 2);
+    template.resourceCountIs('AWS::SNS::Topic', 1);
+    template.hasResourceProperties('AWS::CloudWatch::Alarm', {
+      Namespace: 'AWS/Lambda',
+      MetricName: 'Duration',
+      ExtendedStatistic: 'p95',
+      Threshold: durationAlarmThreshold(timeout, 0.8),
+    });
+    template.hasResourceProperties('AWS::CloudWatch::Alarm', {
+      Namespace: 'AWS/Lambda',
+      MetricName: 'Duration',
+      ExtendedStatistic: 'p99',
+      Threshold: durationAlarmThreshold(timeout, 0.9),
+    });
+    const alarms = template.findResources('AWS::CloudWatch::Alarm');
+    for (const alarm of Object.values(alarms)) {
+      expect(alarm.Properties.AlarmActions).toBeUndefined();
+    }
+  });
+
+  it('uses the configured function timeout for duration thresholds', () => {
+    const stack = new Stack(new App(), 'SaturationCustomTimeout');
+    const timeout = Duration.minutes(3);
+    new CodePipelinePipelineExecutionEventNotifier(stack, 'Notifier', {
+      targetPipeline: defaultTargetPipeline,
+      timeout,
+      saturationDetection: {
+        enabled: true,
+      },
+    });
+
+    const template = Template.fromStack(stack);
+    template.hasResourceProperties('AWS::CloudWatch::Alarm', {
+      Namespace: 'AWS/Lambda',
+      MetricName: 'Duration',
+      ExtendedStatistic: 'p95',
+      Threshold: durationAlarmThreshold(timeout, 0.8),
+    });
+    template.hasResourceProperties('AWS::CloudWatch::Alarm', {
+      Namespace: 'AWS/Lambda',
+      MetricName: 'Duration',
+      ExtendedStatistic: 'p99',
+      Threshold: durationAlarmThreshold(timeout, 0.9),
     });
   });
 
-  describe('template snapshots for major props combinations', () => {
-    it.each([
-      {
-        name: 'defaults',
-        buildProps: (): CodePipelinePipelineExecutionEventNotifierProps => ({
-          targetPipeline: defaultTargetPipeline,
-        }),
+  it('notifies the caller topic when alarmTopic is set', () => {
+    const stack = new Stack(new App(), 'SaturationDetectionTopic');
+    const alarmTopic = new Topic(stack, 'AlarmTopic');
+    new CodePipelinePipelineExecutionEventNotifier(stack, 'Notifier', {
+      targetPipeline: defaultTargetPipeline,
+      saturationDetection: {
+        enabled: true,
+        alarmTopic,
       },
-      {
-        name: 'custom-timing',
-        buildProps: (): CodePipelinePipelineExecutionEventNotifierProps => ({
-          targetPipeline: defaultTargetPipeline,
-          waitInterval: Duration.seconds(30),
-          maxWaitDuration: Duration.minutes(10),
-          timeout: Duration.minutes(3),
-          durableRetentionPeriod: Duration.days(7),
-        }),
-      },
-      {
-        name: 'existing-topic-and-pattern',
-        buildProps: (stack: Stack): CodePipelinePipelineExecutionEventNotifierProps => ({
-          topic: new Topic(stack, 'ExistingTopic'),
-          targetPipeline: {
-            tags: [
-              { tagKey: 'Team', tagValues: ['platform', 'infra'] },
-            ],
-          },
-          eventPattern: {
-            source: ['aws.codepipeline'],
-            detailType: ['CodePipeline Pipeline Execution State Change'],
-            detail: {
-              state: ['STARTED'],
-              pipeline: ['my-pipeline'],
-            },
-          },
-        }),
-      },
-      {
-        name: 'failure-detection',
-        buildProps: (stack: Stack): CodePipelinePipelineExecutionEventNotifierProps => ({
-          targetPipeline: defaultTargetPipeline,
-          failureDetection: {
-            enabled: true,
-            alarmTopic: new Topic(stack, 'AlarmTopic'),
-          },
-        }),
-      },
-      {
-        name: 'arns-allowlist',
-        buildProps: (): CodePipelinePipelineExecutionEventNotifierProps => ({
-          targetPipeline: {
-            tags: defaultTargetPipeline.tags,
-            arns: [
-              'arn:aws:codepipeline:us-east-1:123456789012:my-pipeline',
-            ],
-          },
-        }),
-      },
-    ])('matches snapshot for $name', ({ name, buildProps }) => {
-      const stack = new Stack(new App(), `Snap-${name}`);
-      new CodePipelinePipelineExecutionEventNotifier(stack, 'Notifier', buildProps(stack));
-
-      expect(Template.fromStack(stack).toJSON()).toMatchSnapshot(name);
     });
+
+    const template = Template.fromStack(stack);
+    const topicLogicalId = Object.keys(template.findResources('AWS::SNS::Topic')).find((id) => id.startsWith('AlarmTopic'));
+    expect(topicLogicalId).toBeDefined();
+    const alarms = template.findResources('AWS::CloudWatch::Alarm');
+    expect(Object.keys(alarms)).toHaveLength(2);
+    for (const alarm of Object.values(alarms)) {
+      expect(alarm.Properties.AlarmActions).toEqual([{ Ref: topicLogicalId }]);
+    }
+  });
+});
+
+describe('CodePipelinePipelineExecutionEventNotifier template snapshots for major props combinations', () => {
+  it.each([
+    {
+      name: 'defaults',
+      buildProps: (): CodePipelinePipelineExecutionEventNotifierProps => ({
+        targetPipeline: defaultTargetPipeline,
+      }),
+    },
+    {
+      name: 'custom-timing',
+      buildProps: (): CodePipelinePipelineExecutionEventNotifierProps => ({
+        targetPipeline: defaultTargetPipeline,
+        waitInterval: Duration.seconds(30),
+        maxWaitDuration: Duration.minutes(10),
+        timeout: Duration.minutes(3),
+        durableRetentionPeriod: Duration.days(7),
+      }),
+    },
+    {
+      name: 'existing-topic-and-pattern',
+      buildProps: (stack: Stack): CodePipelinePipelineExecutionEventNotifierProps => ({
+        topic: new Topic(stack, 'ExistingTopic'),
+        targetPipeline: {
+          tags: [
+            { tagKey: 'Team', tagValues: ['platform', 'infra'] },
+          ],
+        },
+        eventPattern: {
+          source: ['aws.codepipeline'],
+          detailType: ['CodePipeline Pipeline Execution State Change'],
+          detail: {
+            state: ['STARTED'],
+            pipeline: ['my-pipeline'],
+          },
+        },
+      }),
+    },
+    {
+      name: 'failure-detection',
+      buildProps: (stack: Stack): CodePipelinePipelineExecutionEventNotifierProps => ({
+        targetPipeline: defaultTargetPipeline,
+        failureDetection: {
+          enabled: true,
+          alarmTopic: new Topic(stack, 'AlarmTopic'),
+        },
+      }),
+    },
+    {
+      name: 'saturation-detection',
+      buildProps: (stack: Stack): CodePipelinePipelineExecutionEventNotifierProps => ({
+        targetPipeline: defaultTargetPipeline,
+        saturationDetection: {
+          enabled: true,
+          alarmTopic: new Topic(stack, 'AlarmTopic'),
+        },
+      }),
+    },
+    {
+      name: 'arns-allowlist',
+      buildProps: (): CodePipelinePipelineExecutionEventNotifierProps => ({
+        targetPipeline: {
+          tags: defaultTargetPipeline.tags,
+          arns: [
+            'arn:aws:codepipeline:us-east-1:123456789012:my-pipeline',
+          ],
+        },
+      }),
+    },
+  ])('matches snapshot for $name', ({ name, buildProps }) => {
+    const stack = new Stack(new App(), `Snap-${name}`);
+    new CodePipelinePipelineExecutionEventNotifier(stack, 'Notifier', buildProps(stack));
+
+    expect(Template.fromStack(stack).toJSON()).toMatchSnapshot(name);
   });
 });

@@ -5,6 +5,12 @@ import { NodeHttpHandler } from '@smithy/node-http-handler';
 import type { EventBridgeEvent } from 'aws-lambda';
 import { StrictEnvResolver, StrictEnvType } from 'strict-env-resolver';
 import {
+  notificationBody,
+  notificationSubject,
+  type NotificationAction,
+  type NotificationContent,
+} from './core/notification-message';
+import {
   hasMoreWaitAttempts,
   isTerminalExecutionStatus,
   normalizeExecutionStatus,
@@ -27,6 +33,8 @@ import {
   ENV_TARGET_PIPELINE_ARNS,
   ENV_TARGET_PIPELINE_TAGS,
   ENV_WAIT_INTERVAL_SECONDS,
+  NOTIFICATION_ACTION,
+  PIPELINE_EXECUTION_NOTIFIER_FAILED_EVENT,
   PIPELINE_EXECUTION_WAIT_TIMED_OUT_EVENT,
 } from '../settings/consts';
 
@@ -49,12 +57,18 @@ type CodePipelineExecutionStartedEvent = EventBridgeEvent<
 >;
 
 /**
- * Note published when waiting ends without a terminal execution status.
+ * Execution identity returned from a notification step.
+ * The topic ARN stays out of this object so durable history does not store the notification destination.
  */
-const WAIT_TIMEOUT_NOTE = 'Waiting timed out before terminal state.';
+type NotificationCheckpoint = {
+  readonly pipeline: string;
+  readonly executionId: string;
+  readonly status: string;
+  readonly action: NotificationAction;
+};
 
 /**
- * Per-attempt HTTP limits. SDK retries stay at `maxAttempts` and are not wrapped again.
+ * Per-attempt HTTP limits. The handler does not add its own retry loop.
  */
 const sdkHttpHandler = (): NodeHttpHandler => new NodeHttpHandler({
   connectionTimeout: 5_000,
@@ -63,19 +77,17 @@ const sdkHttpHandler = (): NodeHttpHandler => new NodeHttpHandler({
 
 /**
  * SNS client used to publish notifications.
- * Region comes from the Lambda environment. One send tries at most 3 times.
+ * Region comes from the Lambda environment.
  */
 const sns = new SNSClient({
-  maxAttempts: 3,
   requestHandler: sdkHttpHandler(),
 });
 
 /**
  * CodePipeline client used to wait for execution state changes.
- * Region comes from the Lambda environment. One send tries at most 3 times.
+ * Region comes from the Lambda environment.
  */
 const codepipeline = new CodePipelineClient({
-  maxAttempts: 3,
   requestHandler: sdkHttpHandler(),
 });
 
@@ -85,13 +97,38 @@ const codepipeline = new CodePipelineClient({
 const mustEnv = (name: string): string => StrictEnvResolver.resolve(name, StrictEnvType.String, { trim: true });
 
 /**
- * Publishes a JSON payload to the given SNS topic ARN.
+ * Builds a notification with the time it is sent.
  */
-const publish = async (topicArn: string, payload: unknown): Promise<void> => {
+const notificationContent = (
+  content: Omit<NotificationContent, 'observedAt'>,
+): NotificationContent => ({
+  ...content,
+  observedAt: new Date().toISOString(),
+});
+
+/**
+ * Publishes one email to the SNS topic.
+ * Step names that call this stay `publish-*` so an in-flight execution can replay.
+ *
+ * @param topicArn SNS topic ARN
+ * @param content email fields
+ * @returns execution identity stored in the durable checkpoint
+ */
+const publishNotification = async (
+  topicArn: string,
+  content: NotificationContent,
+): Promise<NotificationCheckpoint> => {
   await sns.send(new PublishCommand({
     TopicArn: topicArn,
-    Message: JSON.stringify(payload),
+    Subject: notificationSubject(content),
+    Message: notificationBody(content),
   }));
+  return {
+    pipeline: content.pipeline,
+    executionId: content.executionId,
+    status: content.status,
+    action: content.action,
+  };
 };
 
 /**
@@ -120,15 +157,14 @@ const waitPipelineExecution = async (params: {
   let lastStatus: string | undefined;
 
   await durable.step('publish-started', async () => {
-    await publish(topicArn, {
-      type: 'codepipeline.execution',
-      phase: 'eventbridge',
-      pipelineName,
+    return publishNotification(topicArn, notificationContent({
+      account: startEvent.account,
+      region: startEvent.region,
+      status: startEvent.detail?.state ?? 'STARTED',
+      action: NOTIFICATION_ACTION.STARTED,
+      pipeline: pipelineName,
       executionId,
-      observedState: startEvent.detail?.state ?? 'STARTED',
-      observedAt: new Date().toISOString(),
-      event: startEvent,
-    });
+    }));
   });
 
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
@@ -143,14 +179,14 @@ const waitPipelineExecution = async (params: {
     if (status !== lastStatus) {
       lastStatus = status;
       await durable.step(`publish-status-${attempt}`, async () => {
-        await publish(topicArn, {
-          type: 'codepipeline.execution',
-          phase: 'wait',
-          pipelineName,
+        return publishNotification(topicArn, notificationContent({
+          account: startEvent.account,
+          region: startEvent.region,
+          status,
+          action: NOTIFICATION_ACTION.STATUS_CHANGED,
+          pipeline: pipelineName,
           executionId,
-          observedState: status,
-          observedAt: new Date().toISOString(),
-        });
+        }));
       });
     }
 
@@ -160,7 +196,7 @@ const waitPipelineExecution = async (params: {
 
     if (!hasMoreWaitAttempts(attempt, maxAttempts)) {
       await durable.step('publish-timeout', async () => {
-        // Lambda Errors stays at zero because the invocation still completes after the SNS note.
+        // Lambda Errors stays at zero because the invocation still completes after the timeout email.
         console.error(JSON.stringify({
           level: 'ERROR',
           event: PIPELINE_EXECUTION_WAIT_TIMED_OUT_EVENT,
@@ -168,15 +204,14 @@ const waitPipelineExecution = async (params: {
           executionId,
           observedState: status,
         }));
-        await publish(topicArn, {
-          type: 'codepipeline.execution',
-          phase: 'wait',
-          pipelineName,
+        return publishNotification(topicArn, notificationContent({
+          account: startEvent.account,
+          region: startEvent.region,
+          status,
+          action: NOTIFICATION_ACTION.TIMED_OUT,
+          pipeline: pipelineName,
           executionId,
-          observedState: status,
-          observedAt: new Date().toISOString(),
-          note: WAIT_TIMEOUT_NOTE,
-        });
+        }));
       });
       return;
     }
@@ -204,7 +239,11 @@ const isTargetPipelineEvent = async (
     pipelineName,
   );
   if (!pipelineArn) {
-    throw new Error('Unable to resolve pipeline ARN for tag lookup');
+    const resources = String(JSON.stringify(event.resources));
+    throw new Error(
+      `Unable to resolve pipeline ARN for ${pipelineName}: region is ${event.region}, account is ${event.account}, `
+      + `resources are ${resources}, expected an EventBridge pipeline ARN or both region and account.`,
+    );
   }
 
   const targetPipelineArnsRaw = StrictEnvResolver.resolve(ENV_TARGET_PIPELINE_ARNS, StrictEnvType.String, {
@@ -234,6 +273,30 @@ const handleEvent = async (
   event: CodePipelineExecutionStartedEvent,
   durable: DurableContext,
 ): Promise<void> => {
+  try {
+    await notifyPipelineExecution(event, durable);
+  } catch (error) {
+    const identity = resolvePipelineExecutionIdentity(
+      event.detail?.pipeline,
+      event.detail?.['execution-id'],
+    );
+    console.error(JSON.stringify({
+      event: PIPELINE_EXECUTION_NOTIFIER_FAILED_EVENT,
+      pipelineName: identity?.pipelineName,
+      executionId: identity?.executionId,
+      message: (error as Error).message,
+    }));
+    throw error;
+  }
+};
+
+/**
+ * Notifies one pipeline execution. Thrown failures are logged by {@link handleEvent}.
+ */
+const notifyPipelineExecution = async (
+  event: CodePipelineExecutionStartedEvent,
+  durable: DurableContext,
+): Promise<void> => {
   const topicArn = mustEnv(ENV_SNS_TOPIC_ARN);
   const identity = resolvePipelineExecutionIdentity(
     event.detail?.pipeline,
@@ -242,13 +305,14 @@ const handleEvent = async (
 
   if (!identity) {
     await durable.step('publish-missing-identity', async () => {
-      await publish(topicArn, {
-        type: 'codepipeline.execution',
-        phase: 'eventbridge',
-        observedAt: new Date().toISOString(),
-        note: 'Missing pipelineName or executionId in event.detail',
-        event,
-      });
+      return publishNotification(topicArn, notificationContent({
+        account: event.account,
+        region: event.region,
+        status: event.detail?.state ?? '',
+        action: NOTIFICATION_ACTION.MISSING_IDENTITY,
+        pipeline: event.detail?.pipeline ?? '',
+        executionId: event.detail?.['execution-id'] ?? '',
+      }));
     });
     return;
   }

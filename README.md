@@ -7,28 +7,32 @@
 
 [![View on Construct Hub](https://constructs.dev/badge?package=codepipeline-pipeline-execution-event-notifier)](https://constructs.dev/packages/codepipeline-pipeline-execution-event-notifier)
 
-CDK construct that listens to **AWS CodePipeline execution STARTED** events via EventBridge, invokes a **durable** Lambda notifier, and publishes execution state changes to an SNS topic.
+CDK construct that listens to **AWS CodePipeline execution STARTED** events via EventBridge, invokes a **durable** Lambda notifier, and publishes each execution status to an SNS topic as an email subject and text body.
 
 ## Features
 
 - **EventBridge integration**: triggers on `CodePipeline Pipeline Execution State Change` with `state=STARTED` (customizable via `eventPattern`)
 - **Tag-based pipeline selection**: required `targetPipeline.tags` (`ConstructResourceTagCriteria`) filters which pipelines are notified (`ListTagsForResource`; `tagKey` entries are AND, `tagValues` are OR)
 - **Least-privilege IAM**: CodePipeline API access is scoped to this account and region, or to `targetPipeline.arns` when set
-- **SNS notifications**: publishes execution status transitions as JSON messages (`phase`: `eventbridge` / `wait`)
+- **SNS notifications**: publishes each status as an email. The subject is `[account] pipeline status action`. The body places one sentence between the title and the field list. The list has status, observed time, execution id, pipeline, region, and account. `action` is `started`, `status-changed`, `timed-out`, or `missing-identity`
 - **Durable execution waiting**: uses Lambda durable functions (`@aws/durable-execution-sdk-js`) so waits suspend between `GetPipelineExecution` checks instead of holding a long synchronous invocation
 - **Configurable props**: reuse an existing SNS topic, adjust wait interval / max wait duration / per-invocation timeout / durable retention, and optionally refine the EventBridge pattern
+- **Opt-in failure detection**: omitted by default. `failureDetection.enabled: true` creates CloudWatch alarms. Pass an existing topic as `alarmTopic` when those alarms should notify. This construct does not create an alarm topic
+- **Opt-in saturation detection**: omitted by default. `saturationDetection.enabled: true` creates p95 and p99 Duration alarms from the function `timeout`. Pass an existing topic as `alarmTopic` when those alarms should notify. This construct does not create an alarm topic
 - **No subscriptions by default**: the SNS topic is created (or reused), but subscriptions (email/HTTP/etc.) are intentionally not configured
 
 ## How it works
 
 1. EventBridge matches a CodePipeline execution state-change event (default: `state=STARTED`) and invokes the notifier Lambda **alias** (`live`).
 2. The durable Lambda resolves the pipeline ARN, then keeps the event only when `targetPipeline.tags` match (`ListTagsForResource`; `tagKey` entries are AND, `tagValues` are OR) and, if set, `targetPipeline.arns` includes the pipeline.
-3. It publishes an SNS message with `phase: eventbridge`, then uses durable steps and waits around `GetPipelineExecution` until a terminal status (`SUCCEEDED` / `FAILED` / `STOPPED` / `SUPERSEDED`) or `maxWaitDuration`.
-4. Each status change (and timeout) is published with `phase: wait`. Subscribe to `notifier.topic`; this construct does not add subscriptions.
+3. It publishes an email with `action` `started`, then uses durable steps and waits around `GetPipelineExecution` until a terminal status (`SUCCEEDED` / `FAILED` / `STOPPED` / `SUPERSEDED`) or `maxWaitDuration`. A STARTED event that lacks a pipeline name or execution id publishes `action` `missing-identity` and does not wait.
+4. Each later status publishes `action` `status-changed`. A wait that ends without a terminal status publishes `action` `timed-out`. The subject is `[account] pipeline status action`. The body places one sentence between the title and the field list. Subscribe to `notifier.topic`; this construct does not add subscriptions.
 
-CodePipeline and SNS calls retry inside the AWS SDK client (`maxAttempts` 3). One attempt allows 5 seconds to connect and 30 seconds for the response. The handler does not add its own retry loop. The overall wait stops at `maxWaitDuration`.
+CodePipeline and SNS calls retry inside the AWS SDK client. One attempt allows 5 seconds to connect and 30 seconds for the response. The handler does not add its own retry loop. The overall wait stops at `maxWaitDuration`.
 
-A wait that ends without a terminal status logs `PipelineExecutionWaitTimedOut` and still completes the invocation, so Lambda `Errors` stays at zero. Set `failureDetection.enabled` to alarm on that log plus Lambda `Errors` and `Throttles`. Pass an existing SNS topic as `failureDetection.alarmTopic` when those alarms should notify. This construct does not create an alarm topic.
+A wait that ends without a terminal status logs `PipelineExecutionWaitTimedOut`, publishes an email with `action` `timed-out`, and still completes the invocation, so Lambda `Errors` stays at zero. A thrown failure logs `PipelineExecutionNotifierFailed` and is rethrown. Set `failureDetection.enabled` to alarm on those logs plus Lambda `Errors` and `Throttles`. Pass an existing SNS topic as `failureDetection.alarmTopic` when those alarms should notify. This construct does not create an alarm topic.
+
+Set `saturationDetection.enabled` to alarm when a notifier invocation segment nears the function `timeout`. Those Duration alarms watch each segment that is not suspended in a durable wait. They do not measure the durable `executionTimeout`. The p95 alarm uses 0.8 of `timeout`, and the p99 alarm uses 0.9. Pass an existing SNS topic as `saturationDetection.alarmTopic` when those alarms should notify. This construct does not create an alarm topic.
 
 Notifier logs go to a dedicated CloudWatch log group kept for 30 days. A failed first create deletes that group on rollback. After a successful create, deleting or replacing the stack keeps the logs.
 
@@ -53,6 +57,42 @@ pnpm add codepipeline-pipeline-execution-event-notifier
 ```
 
 ## Usage
+
+### Minimal deployable app
+
+Use `CodePipelineEventNotifyStack` when you want a dedicated stack you can deploy as-is. Tag each pipeline that should notify with `Notify=true`.
+
+```ts
+import { App } from 'aws-cdk-lib';
+import { CodePipelineEventNotifyStack } from 'codepipeline-pipeline-execution-event-notifier';
+
+const app = new App();
+
+new CodePipelineEventNotifyStack(app, 'CodePipelineEventNotifyStack', {
+  env: {
+    account: process.env.CDK_DEFAULT_ACCOUNT,
+    region: process.env.CDK_DEFAULT_REGION,
+  },
+  targetPipeline: {
+    tags: [
+      {
+        tagKey: 'Notify',
+        tagValues: ['true'],
+      },
+    ],
+  },
+});
+
+app.synth();
+```
+
+Deploy checklist:
+
+1. Install this package and peers (`aws-cdk-lib`, `constructs`, `resource-criteria-validator`, `lambda-failure-detector`, `lambda-saturation-detector`) in your CDK app.
+2. Tag each pipeline that should notify with `Notify=true`, or change `targetPipeline.tags` to match your pipelines.
+3. From the CDK app: `npx cdk deploy CodePipelineEventNotifyStack`
+
+### Add to an existing stack
 
 Instantiate `CodePipelinePipelineExecutionEventNotifier` in your CDK stack:
 
@@ -85,7 +125,8 @@ export class MyStack extends Stack {
 ### Customize with props
 
 ```ts
-import { Duration, Stack, aws_sns as sns } from 'aws-cdk-lib';
+import { Duration, Stack } from 'aws-cdk-lib';
+import { Topic } from 'aws-cdk-lib/aws-sns';
 import { Construct } from 'constructs';
 import { CodePipelinePipelineExecutionEventNotifier } from 'codepipeline-pipeline-execution-event-notifier';
 
@@ -93,7 +134,7 @@ export class MyStack extends Stack {
   constructor(scope: Construct, id: string) {
     super(scope, id);
 
-    const topic = sns.Topic.fromTopicArn(this, 'ExistingTopic', 'arn:aws:sns:...');
+    const topic = Topic.fromTopicArn(this, 'ExistingTopic', 'arn:aws:sns:...');
 
     new CodePipelinePipelineExecutionEventNotifier(this, 'CodePipelinePipelineExecutionEventNotifier', {
       topic,
@@ -124,6 +165,80 @@ export class MyStack extends Stack {
 }
 ```
 
+### Failure detection
+
+Failure detection is off unless `enabled` is `true`. Omitting `failureDetection`, or setting `enabled: false`, creates no alarms. `enabled: true` alarms on Lambda `Errors`, Lambda `Throttles`, `PipelineExecutionWaitTimedOut`, and `PipelineExecutionNotifierFailed`.
+
+`alarmTopic` is an existing SNS topic. Omit it and the alarms have no actions. This construct does not create an alarm topic.
+
+```ts
+import { Stack } from 'aws-cdk-lib';
+import { Topic } from 'aws-cdk-lib/aws-sns';
+import { Construct } from 'constructs';
+import { CodePipelinePipelineExecutionEventNotifier } from 'codepipeline-pipeline-execution-event-notifier';
+
+export class MyStack extends Stack {
+  constructor(scope: Construct, id: string) {
+    super(scope, id);
+
+    const alarmTopic = Topic.fromTopicArn(this, 'AlarmTopic', 'arn:aws:sns:...');
+
+    new CodePipelinePipelineExecutionEventNotifier(this, 'CodePipelinePipelineExecutionEventNotifier', {
+      targetPipeline: {
+        tags: [
+          {
+            tagKey: 'Notify',
+            tagValues: ['true'],
+          },
+        ],
+      },
+      failureDetection: {
+        enabled: true,
+        alarmTopic,
+      },
+    });
+  }
+}
+```
+
+### Saturation detection
+
+Saturation detection is off unless `enabled` is `true`. Omitting `saturationDetection`, or setting `enabled: false`, creates no Duration alarms. `enabled: true` creates p95 and p99 Duration alarms at 0.8 and 0.9 of the function `timeout`.
+
+The alarms watch each invocation segment that is not suspended in a durable wait. They do not measure the durable `executionTimeout`.
+
+`alarmTopic` is an existing SNS topic. Omit it and the alarms have no actions. This construct does not create an alarm topic.
+
+```ts
+import { Stack } from 'aws-cdk-lib';
+import { Topic } from 'aws-cdk-lib/aws-sns';
+import { Construct } from 'constructs';
+import { CodePipelinePipelineExecutionEventNotifier } from 'codepipeline-pipeline-execution-event-notifier';
+
+export class MyStack extends Stack {
+  constructor(scope: Construct, id: string) {
+    super(scope, id);
+
+    const alarmTopic = Topic.fromTopicArn(this, 'AlarmTopic', 'arn:aws:sns:...');
+
+    new CodePipelinePipelineExecutionEventNotifier(this, 'CodePipelinePipelineExecutionEventNotifier', {
+      targetPipeline: {
+        tags: [
+          {
+            tagKey: 'Notify',
+            tagValues: ['true'],
+          },
+        ],
+      },
+      saturationDetection: {
+        enabled: true,
+        alarmTopic,
+      },
+    });
+  }
+}
+```
+
 ## Options
 
 | Prop | Type | Default | Description |
@@ -135,7 +250,8 @@ export class MyStack extends Stack {
 | `timeout` | `Duration` | `5 minutes` | Per-invocation Lambda timeout (durable waits suspend between invocations) |
 | `durableRetentionPeriod` | `Duration` | `14 days` | How long Lambda retains durable execution history |
 | `eventPattern` | `events.EventPattern` | CodePipeline `STARTED` | EventBridge rule filter |
-| `failureDetection` | `CodePipelinePipelineExecutionEventNotifierFailureDetectionProps` | omitted | Opt-in CloudWatch alarms. `enabled: true` alarms on Lambda `Errors`, `Throttles`, and the wait-timeout log. `alarmTopic` is an existing SNS topic |
+| `failureDetection` | `CodePipelinePipelineExecutionEventNotifierFailureDetectionProps` | omitted | Opt-in CloudWatch alarms. `enabled: true` alarms on Lambda `Errors`, `Throttles`, `PipelineExecutionWaitTimedOut`, and `PipelineExecutionNotifierFailed`. `alarmTopic` is an existing SNS topic |
+| `saturationDetection` | `CodePipelinePipelineExecutionEventNotifierSaturationDetectionProps` | omitted | Opt-in Duration alarms. `enabled: true` alarms at 0.8 and 0.9 of the function `timeout`. The alarms watch invocation segments that are not suspended in a durable wait. `alarmTopic` is an existing SNS topic |
 
 The notifier Lambda uses these environment variables (set by the construct from props):
 
@@ -154,8 +270,9 @@ See the [API reference](./API.md).
 - Node.js `>= 20`
 - AWS CDK `v2` (`aws-cdk-lib` `^2.232.0`)
 - `constructs` `^10.5.1`
-- `construct-resource-criteria` `^0.2.0`
-- `lambda-failure-detector` `^0.2.3`
+- `resource-criteria-validator` `^0.4.0`
+- `lambda-failure-detector` `^0.4.3`
+- `lambda-saturation-detector` `^0.2.3`
 
 ## License
 

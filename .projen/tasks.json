@@ -465,9 +465,10 @@
             "ts-node",
             "typescript",
             "aws-cdk-lib",
-            "construct-resource-criteria",
             "constructs",
-            "lambda-failure-detector"
+            "lambda-failure-detector",
+            "lambda-saturation-detector",
+            "resource-criteria-validator"
           ]
         },
         {
