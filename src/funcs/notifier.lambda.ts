@@ -76,19 +76,17 @@ const sdkHttpHandler = (): NodeHttpHandler => new NodeHttpHandler({
 
 /**
  * SNS client used to publish notifications.
- * Region comes from the Lambda environment. One send tries at most 3 times.
+ * Region comes from the Lambda environment.
  */
 const sns = new SNSClient({
-  maxAttempts: 3,
   requestHandler: sdkHttpHandler(),
 });
 
 /**
  * CodePipeline client used to wait for execution state changes.
- * Region comes from the Lambda environment. One send tries at most 3 times.
+ * Region comes from the Lambda environment.
  */
 const codepipeline = new CodePipelineClient({
-  maxAttempts: 3,
   requestHandler: sdkHttpHandler(),
 });
 
@@ -240,7 +238,11 @@ const isTargetPipelineEvent = async (
     pipelineName,
   );
   if (!pipelineArn) {
-    throw new Error('Unable to resolve pipeline ARN for tag lookup');
+    const resources = String(JSON.stringify(event.resources));
+    throw new Error(
+      `Unable to resolve pipeline ARN for ${pipelineName}: region is ${event.region}, account is ${event.account}, `
+      + `resources are ${resources}, expected an EventBridge pipeline ARN or both region and account.`,
+    );
   }
 
   const targetPipelineArnsRaw = StrictEnvResolver.resolve(ENV_TARGET_PIPELINE_ARNS, StrictEnvType.String, {

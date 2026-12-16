@@ -246,7 +246,7 @@ describe('CodePipelinePipelineExecutionEventNotifier', () => {
         tags: defaultTargetPipeline.tags,
         arns: [pipelineArn, pipelineArn],
       },
-    })).toThrow(`targetPipeline.arns contains duplicate ARN: ${pipelineArn}`);
+    })).toThrow('targetPipeline.arns contains a duplicate ARN');
   });
 
   it('trims pipeline ARNs before storing them', () => {

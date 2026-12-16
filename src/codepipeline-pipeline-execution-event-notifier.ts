@@ -180,7 +180,7 @@ const resolveTargetPipelineArns = (arns: string[] | undefined): string[] | undef
       throw new Error('targetPipeline.arns must be a non-empty array of ARNs');
     }
     if (seenArns.has(arn)) {
-      throw new Error(`targetPipeline.arns contains duplicate ARN: ${arn}`);
+      throw new Error('targetPipeline.arns contains a duplicate ARN');
     }
     seenArns.add(arn);
     normalized.push(arn);
