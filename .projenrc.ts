@@ -13,7 +13,7 @@ const project = new ProjenCdkConstructLibrary({
     'lambda-saturation-detector@^0.2.3',
   ],
   devDeps: [
-    '@gammarers/projen-projects@^0.8.3',
+    '@gammarers/projen-projects@^0.9.1',
     '@types/aws-lambda@^8.10.162',
     '@aws-sdk/client-codepipeline@^3.1080.0',
     '@aws-sdk/client-sns@^3.1080.0',

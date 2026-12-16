@@ -46,7 +46,7 @@ exports[`CodePipelineEventNotifyStack deploys the notifier with default durable 
           "S3Bucket": {
             "Fn::Sub": "cdk-hnb659fds-assets-\${AWS::AccountId}-\${AWS::Region}",
           },
-          "S3Key": "6ba385bf1e5927912abc642b614b2d984e0b84976d88545169ee2e5dda1196fb.zip",
+          "S3Key": "<ASSET_HASH>.zip",
         },
         "Description": "src/funcs/notifier.lambda.ts",
         "DurableConfig": {
