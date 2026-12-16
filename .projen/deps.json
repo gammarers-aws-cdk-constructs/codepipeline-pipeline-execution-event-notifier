@@ -129,7 +129,7 @@
     },
     {
       "name": "strict-env-resolver",
-      "version": "^0.8.1",
+      "version": "^0.10.2",
       "type": "build"
     },
     {

@@ -17,7 +17,7 @@ exports[`CodePipelineEventNotifyStack deploys the notifier with default durable 
         },
         "FunctionVersion": {
           "Fn::GetAtt": [
-            "CodePipelinePipelineExecutionEventNotifierNotifierFunctionCurrentVersionD51FF022331b934b05e04d8dbe4bebd4353ba2e5",
+            "CodePipelinePipelineExecutionEventNotifierNotifierFunctionCurrentVersionD51FF022c9976aa717cde4a4dc639b3a7e7ac921",
             "Version",
           ],
         },
@@ -25,7 +25,7 @@ exports[`CodePipelineEventNotifyStack deploys the notifier with default durable 
       },
       "Type": "AWS::Lambda::Alias",
     },
-    "CodePipelinePipelineExecutionEventNotifierNotifierFunctionCurrentVersionD51FF022331b934b05e04d8dbe4bebd4353ba2e5": {
+    "CodePipelinePipelineExecutionEventNotifierNotifierFunctionCurrentVersionD51FF022c9976aa717cde4a4dc639b3a7e7ac921": {
       "Metadata": {
         "aws:cdk:do-not-refactor": true,
       },
@@ -46,7 +46,7 @@ exports[`CodePipelineEventNotifyStack deploys the notifier with default durable 
           "S3Bucket": {
             "Fn::Sub": "cdk-hnb659fds-assets-\${AWS::AccountId}-\${AWS::Region}",
           },
-          "S3Key": "36b4b3521511e708b3885f8c868461861c894daede63ec0430a95aa9e48d3834.zip",
+          "S3Key": "d92d4019c508f2ef114ca0cf4dcf02c240660afd4a92b071b9dfc711169296d6.zip",
         },
         "Description": "src/funcs/notifier.lambda.ts",
         "DurableConfig": {

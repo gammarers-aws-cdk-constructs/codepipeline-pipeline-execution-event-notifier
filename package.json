@@ -71,7 +71,7 @@
     "lambda-saturation-detector": "0.2.3",
     "projen": "^0.105.34",
     "resource-criteria-validator": "0.4.0",
-    "strict-env-resolver": "^0.8.1",
+    "strict-env-resolver": "^0.10.2",
     "ts-jest": "^29.4.15",
     "ts-node": "^10.9.2",
     "typescript": "6.0.x"
