@@ -60,36 +60,26 @@ pnpm add codepipeline-pipeline-execution-event-notifier
 
 ### Minimal deployable app
 
-Use a thin stack when you want a dedicated stack you can deploy as-is. Tag each pipeline that should notify with `Notify=true`.
+Use `CodePipelineEventNotifyStack` when you want a dedicated stack you can deploy as-is. Tag each pipeline that should notify with `Notify=true`.
 
 ```ts
-import { App, Stack, type StackProps } from 'aws-cdk-lib';
-import { Construct } from 'constructs';
-import { CodePipelinePipelineExecutionEventNotifier } from 'codepipeline-pipeline-execution-event-notifier';
-
-class MyStack extends Stack {
-  constructor(scope: Construct, id: string, props: StackProps) {
-    super(scope, id, props);
-
-    new CodePipelinePipelineExecutionEventNotifier(this, 'CodePipelinePipelineExecutionEventNotifier', {
-      targetPipeline: {
-        tags: [
-          {
-            tagKey: 'Notify',
-            tagValues: ['true'],
-          },
-        ],
-      },
-    });
-  }
-}
+import { App } from 'aws-cdk-lib';
+import { CodePipelineEventNotifyStack } from 'codepipeline-pipeline-execution-event-notifier';
 
 const app = new App();
 
-new MyStack(app, 'MyStack', {
+new CodePipelineEventNotifyStack(app, 'CodePipelineEventNotifyStack', {
   env: {
     account: process.env.CDK_DEFAULT_ACCOUNT,
     region: process.env.CDK_DEFAULT_REGION,
+  },
+  targetPipeline: {
+    tags: [
+      {
+        tagKey: 'Notify',
+        tagValues: ['true'],
+      },
+    ],
   },
 });
 
@@ -100,7 +90,7 @@ Deploy checklist:
 
 1. Install this package and peers (`aws-cdk-lib`, `constructs`, `construct-resource-criteria`, `lambda-failure-detector`, `lambda-saturation-detector`) in your CDK app.
 2. Tag each pipeline that should notify with `Notify=true`, or change `targetPipeline.tags` to match your pipelines.
-3. From the CDK app: `npx cdk deploy MyStack`
+3. From the CDK app: `npx cdk deploy CodePipelineEventNotifyStack`
 
 ### Add to an existing stack
 

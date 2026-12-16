@@ -1,7 +1,7 @@
 import { App, Duration } from 'aws-cdk-lib';
 import { Match, Template } from 'aws-cdk-lib/assertions';
+import { CodePipelineEventNotifyStack } from '../src';
 import { expectDurableNotifierWiring } from './expect-durable-notifier-wiring';
-import { CodePipelineEventNotifyStack } from '../src/codepipeline-event-notify-stack';
 
 const targetPipeline = {
   tags: [
