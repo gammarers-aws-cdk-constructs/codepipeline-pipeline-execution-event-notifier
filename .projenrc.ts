@@ -9,7 +9,7 @@ const project = new ProjenCdkConstructLibrary({
   description: 'CDK construct that listens to AWS CodePipeline execution STARTED events via EventBridge, invokes a durable Lambda notifier, and publishes each execution status to an SNS topic as an email subject and text body.',
   peerDeps: [
     'resource-criteria-validator@^0.4.0',
-    'lambda-failure-detector@^0.2.3',
+    'lambda-failure-detector@^0.4.3',
     'lambda-saturation-detector@^0.2.3',
   ],
   devDeps: [

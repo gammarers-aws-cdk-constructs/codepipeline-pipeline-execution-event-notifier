@@ -271,7 +271,7 @@ See the [API reference](./API.md).
 - AWS CDK `v2` (`aws-cdk-lib` `^2.232.0`)
 - `constructs` `^10.5.1`
 - `resource-criteria-validator` `^0.4.0`
-- `lambda-failure-detector` `^0.2.3`
+- `lambda-failure-detector` `^0.4.3`
 - `lambda-saturation-detector` `^0.2.3`
 
 ## License

@@ -2,13 +2,10 @@ import { Duration, RemovalPolicy, Stack } from 'aws-cdk-lib';
 import { Rule, type EventPattern } from 'aws-cdk-lib/aws-events';
 import { LambdaFunction } from 'aws-cdk-lib/aws-events-targets';
 import { PolicyStatement } from 'aws-cdk-lib/aws-iam';
-import { LogGroup, RetentionDays } from 'aws-cdk-lib/aws-logs';
+import { FilterPattern, LogGroup, RetentionDays } from 'aws-cdk-lib/aws-logs';
 import { Topic, type ITopic } from 'aws-cdk-lib/aws-sns';
 import { Construct } from 'constructs';
-import {
-  createLambdaFailureDetector,
-  type LambdaFailureDetection,
-} from 'lambda-failure-detector';
+import { LambdaFailureDetector } from 'lambda-failure-detector';
 import { LambdaSaturationDetector } from 'lambda-saturation-detector';
 import {
   ResourceCriteriaValidator,
@@ -71,10 +68,10 @@ const NOTIFIER_FAILURE_METRIC_NAMESPACE = 'CodePipelinePipelineExecutionEventNot
  */
 const NOTIFIER_WAIT_TIMED_OUT_LOG_FILTER = Object.freeze({
   id: PIPELINE_EXECUTION_WAIT_TIMED_OUT_EVENT,
-  filterPattern: `"${PIPELINE_EXECUTION_WAIT_TIMED_OUT_EVENT}"`,
+  filterPattern: FilterPattern.literal(`"${PIPELINE_EXECUTION_WAIT_TIMED_OUT_EVENT}"`),
   metricNamespace: NOTIFIER_FAILURE_METRIC_NAMESPACE,
   metricName: PIPELINE_EXECUTION_WAIT_TIMED_OUT_EVENT,
-} as const);
+});
 
 /**
  * Log metric filter for a thrown notifier failure.
@@ -82,10 +79,10 @@ const NOTIFIER_WAIT_TIMED_OUT_LOG_FILTER = Object.freeze({
  */
 const NOTIFIER_FAILED_LOG_FILTER = Object.freeze({
   id: PIPELINE_EXECUTION_NOTIFIER_FAILED_EVENT,
-  filterPattern: `"${PIPELINE_EXECUTION_NOTIFIER_FAILED_EVENT}"`,
+  filterPattern: FilterPattern.literal(`"${PIPELINE_EXECUTION_NOTIFIER_FAILED_EVENT}"`),
   metricNamespace: NOTIFIER_FAILURE_METRIC_NAMESPACE,
   metricName: PIPELINE_EXECUTION_NOTIFIER_FAILED_EVENT,
-} as const);
+});
 
 /**
  * Log metric filters for notifier business failures.
@@ -119,7 +116,22 @@ export interface TargetPipeline {
  * Alarms are created only when `enabled` is true.
  * This construct does not create an SNS topic for those alarms.
  */
-export interface CodePipelinePipelineExecutionEventNotifierFailureDetectionProps extends LambdaFailureDetection {}
+export interface CodePipelinePipelineExecutionEventNotifierFailureDetectionProps {
+  /**
+   * Create CloudWatch alarms for Lambda errors, throttles, and notifier log tokens when true.
+   *
+   * @default false
+   */
+  readonly enabled?: boolean;
+
+  /**
+   * Existing SNS topic notified when a failure alarm enters ALARM.
+   * Omit it to create the alarms without an action.
+   *
+   * @default no alarm action
+   */
+  readonly alarmTopic?: ITopic;
+}
 
 /**
  * Opt-in Duration alarms for {@link CodePipelinePipelineExecutionEventNotifier}.
@@ -323,12 +335,14 @@ export class CodePipelinePipelineExecutionEventNotifier extends Construct {
     const liveAlias = fn.addAlias(NOTIFIER_ALIAS_NAME);
 
     // Alarms use the caller's topic. The wait-timeout log does not increment Lambda Errors.
-    createLambdaFailureDetector(this, 'FailureDetector', {
-      failureDetection: props.failureDetection,
-      lambdaFunction: fn,
-      logGroup,
-      logFilters: [...NOTIFIER_LOG_FAILURE_FILTERS],
-    });
+    if (props.failureDetection?.enabled === true) {
+      new LambdaFailureDetector(this, 'FailureDetector', {
+        topic: props.failureDetection.alarmTopic,
+        lambdaFunction: fn,
+        logGroup,
+        logFailureFilters: [...NOTIFIER_LOG_FAILURE_FILTERS],
+      });
+    }
 
     // Duration alarms use the function timeout. Durable waits are not part of that measurement.
     if (props.saturationDetection?.enabled === true) {

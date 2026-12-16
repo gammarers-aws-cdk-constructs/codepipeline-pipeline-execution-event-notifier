@@ -1556,8 +1556,8 @@ const codePipelinePipelineExecutionEventNotifierFailureDetectionProps: CodePipel
 
 | **Name** | **Type** | **Description** |
 | --- | --- | --- |
-| <code><a href="#codepipeline-pipeline-execution-event-notifier.CodePipelinePipelineExecutionEventNotifierFailureDetectionProps.property.alarmTopic">alarmTopic</a></code> | <code>aws-cdk-lib.aws_sns.ITopic</code> | SNS topic for alarm notifications. |
-| <code><a href="#codepipeline-pipeline-execution-event-notifier.CodePipelinePipelineExecutionEventNotifierFailureDetectionProps.property.enabled">enabled</a></code> | <code>boolean</code> | When true, creates failure detection alarms and log-based metrics. |
+| <code><a href="#codepipeline-pipeline-execution-event-notifier.CodePipelinePipelineExecutionEventNotifierFailureDetectionProps.property.alarmTopic">alarmTopic</a></code> | <code>aws-cdk-lib.aws_sns.ITopic</code> | Existing SNS topic notified when a failure alarm enters ALARM. |
+| <code><a href="#codepipeline-pipeline-execution-event-notifier.CodePipelinePipelineExecutionEventNotifierFailureDetectionProps.property.enabled">enabled</a></code> | <code>boolean</code> | Create CloudWatch alarms for Lambda errors, throttles, and notifier log tokens when true. |
 
 ---
 
@@ -1568,10 +1568,11 @@ public readonly alarmTopic: ITopic;
 ```
 
 - *Type:* aws-cdk-lib.aws_sns.ITopic
+- *Default:* no alarm action
 
-SNS topic for alarm notifications.
+Existing SNS topic notified when a failure alarm enters ALARM.
 
-When omitted, alarms are created without SNS actions.
+Omit it to create the alarms without an action.
 
 ---
 
@@ -1582,9 +1583,9 @@ public readonly enabled: boolean;
 ```
 
 - *Type:* boolean
-- *Default:* false when omitted
+- *Default:* false
 
-When true, creates failure detection alarms and log-based metrics.
+Create CloudWatch alarms for Lambda errors, throttles, and notifier log tokens when true.
 
 ---
 
