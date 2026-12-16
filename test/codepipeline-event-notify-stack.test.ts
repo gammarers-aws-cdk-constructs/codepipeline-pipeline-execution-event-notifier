@@ -1,4 +1,4 @@
-import { App } from 'aws-cdk-lib';
+import { App, Duration } from 'aws-cdk-lib';
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import { expectDurableNotifierWiring } from './expect-durable-notifier-wiring';
 import { CodePipelineEventNotifyStack } from '../src/codepipeline-event-notify-stack';
@@ -76,5 +76,31 @@ describe('CodePipelineEventNotifyStack', () => {
     });
 
     expect(template.toJSON()).toMatchSnapshot();
+  });
+
+  it('creates duration alarms when saturation detection is enabled', () => {
+    const app = new App();
+    const timeout = Duration.minutes(5);
+    const stack = new CodePipelineEventNotifyStack(app, 'SaturationStack', {
+      targetPipeline,
+      saturationDetection: {
+        enabled: true,
+      },
+    });
+
+    const template = Template.fromStack(stack);
+    template.resourceCountIs('AWS::CloudWatch::Alarm', 2);
+    template.hasResourceProperties('AWS::CloudWatch::Alarm', {
+      Namespace: 'AWS/Lambda',
+      MetricName: 'Duration',
+      ExtendedStatistic: 'p95',
+      Threshold: Math.round(timeout.toMilliseconds() * 0.8),
+    });
+    template.hasResourceProperties('AWS::CloudWatch::Alarm', {
+      Namespace: 'AWS/Lambda',
+      MetricName: 'Duration',
+      ExtendedStatistic: 'p99',
+      Threshold: Math.round(timeout.toMilliseconds() * 0.9),
+    });
   });
 });

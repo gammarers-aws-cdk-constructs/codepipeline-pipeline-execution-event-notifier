@@ -343,6 +343,112 @@ describe('CodePipelinePipelineExecutionEventNotifier failure detection', () => {
   });
 });
 
+const durationAlarmThreshold = (timeout: Duration, ratio: number): number =>
+  Math.round(timeout.toMilliseconds() * ratio);
+
+describe('CodePipelinePipelineExecutionEventNotifier saturation detection', () => {
+  it('creates no duration alarms when saturation detection is omitted', () => {
+    const stack = new Stack(new App(), 'NoSaturationDetection');
+    new CodePipelinePipelineExecutionEventNotifier(stack, 'Notifier', {
+      targetPipeline: defaultTargetPipeline,
+    });
+
+    const template = Template.fromStack(stack);
+    template.resourceCountIs('AWS::CloudWatch::Alarm', 0);
+  });
+
+  it('creates no duration alarms when saturation detection is disabled', () => {
+    const stack = new Stack(new App(), 'SaturationDisabled');
+    new CodePipelinePipelineExecutionEventNotifier(stack, 'Notifier', {
+      targetPipeline: defaultTargetPipeline,
+      saturationDetection: {
+        enabled: false,
+      },
+    });
+
+    const template = Template.fromStack(stack);
+    template.resourceCountIs('AWS::CloudWatch::Alarm', 0);
+  });
+
+  it('alarms on duration near the function timeout without an alarm topic', () => {
+    const stack = new Stack(new App(), 'SaturationDetection');
+    const timeout = Duration.minutes(5);
+    new CodePipelinePipelineExecutionEventNotifier(stack, 'Notifier', {
+      targetPipeline: defaultTargetPipeline,
+      saturationDetection: {
+        enabled: true,
+      },
+    });
+
+    const template = Template.fromStack(stack);
+    template.resourceCountIs('AWS::CloudWatch::Alarm', 2);
+    template.resourceCountIs('AWS::SNS::Topic', 1);
+    template.hasResourceProperties('AWS::CloudWatch::Alarm', {
+      Namespace: 'AWS/Lambda',
+      MetricName: 'Duration',
+      ExtendedStatistic: 'p95',
+      Threshold: durationAlarmThreshold(timeout, 0.8),
+    });
+    template.hasResourceProperties('AWS::CloudWatch::Alarm', {
+      Namespace: 'AWS/Lambda',
+      MetricName: 'Duration',
+      ExtendedStatistic: 'p99',
+      Threshold: durationAlarmThreshold(timeout, 0.9),
+    });
+    const alarms = template.findResources('AWS::CloudWatch::Alarm');
+    for (const alarm of Object.values(alarms)) {
+      expect(alarm.Properties.AlarmActions).toBeUndefined();
+    }
+  });
+
+  it('uses the configured function timeout for duration thresholds', () => {
+    const stack = new Stack(new App(), 'SaturationCustomTimeout');
+    const timeout = Duration.minutes(3);
+    new CodePipelinePipelineExecutionEventNotifier(stack, 'Notifier', {
+      targetPipeline: defaultTargetPipeline,
+      timeout,
+      saturationDetection: {
+        enabled: true,
+      },
+    });
+
+    const template = Template.fromStack(stack);
+    template.hasResourceProperties('AWS::CloudWatch::Alarm', {
+      Namespace: 'AWS/Lambda',
+      MetricName: 'Duration',
+      ExtendedStatistic: 'p95',
+      Threshold: durationAlarmThreshold(timeout, 0.8),
+    });
+    template.hasResourceProperties('AWS::CloudWatch::Alarm', {
+      Namespace: 'AWS/Lambda',
+      MetricName: 'Duration',
+      ExtendedStatistic: 'p99',
+      Threshold: durationAlarmThreshold(timeout, 0.9),
+    });
+  });
+
+  it('notifies the caller topic when alarmTopic is set', () => {
+    const stack = new Stack(new App(), 'SaturationDetectionTopic');
+    const alarmTopic = new Topic(stack, 'AlarmTopic');
+    new CodePipelinePipelineExecutionEventNotifier(stack, 'Notifier', {
+      targetPipeline: defaultTargetPipeline,
+      saturationDetection: {
+        enabled: true,
+        alarmTopic,
+      },
+    });
+
+    const template = Template.fromStack(stack);
+    const topicLogicalId = Object.keys(template.findResources('AWS::SNS::Topic')).find((id) => id.startsWith('AlarmTopic'));
+    expect(topicLogicalId).toBeDefined();
+    const alarms = template.findResources('AWS::CloudWatch::Alarm');
+    expect(Object.keys(alarms)).toHaveLength(2);
+    for (const alarm of Object.values(alarms)) {
+      expect(alarm.Properties.AlarmActions).toEqual([{ Ref: topicLogicalId }]);
+    }
+  });
+});
+
 describe('CodePipelinePipelineExecutionEventNotifier template snapshots for major props combinations', () => {
   it.each([
     {
@@ -385,6 +491,16 @@ describe('CodePipelinePipelineExecutionEventNotifier template snapshots for majo
       buildProps: (stack: Stack): CodePipelinePipelineExecutionEventNotifierProps => ({
         targetPipeline: defaultTargetPipeline,
         failureDetection: {
+          enabled: true,
+          alarmTopic: new Topic(stack, 'AlarmTopic'),
+        },
+      }),
+    },
+    {
+      name: 'saturation-detection',
+      buildProps: (stack: Stack): CodePipelinePipelineExecutionEventNotifierProps => ({
+        targetPipeline: defaultTargetPipeline,
+        saturationDetection: {
           enabled: true,
           alarmTopic: new Topic(stack, 'AlarmTopic'),
         },

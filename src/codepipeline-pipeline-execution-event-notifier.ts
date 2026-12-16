@@ -13,6 +13,7 @@ import {
   createLambdaFailureDetector,
   type LambdaFailureDetection,
 } from 'lambda-failure-detector';
+import { LambdaSaturationDetector } from 'lambda-saturation-detector';
 import { NotifierFunction } from './funcs/notifier-function';
 import {
   DEFAULT_MAX_WAIT_MINUTES,
@@ -40,6 +41,18 @@ const DEFAULT_DURABLE_RETENTION_DAYS = 14;
  * Alias name used as the EventBridge target (durable execution requires a qualified ARN).
  */
 const NOTIFIER_ALIAS_NAME = 'live';
+
+/**
+ * p95 Duration alarm fires at this fraction of the notifier function timeout.
+ * The alarm watches an invocation segment that is not suspended in a durable wait.
+ */
+const DURATION_P95_TIMEOUT_RATIO = 0.8;
+
+/**
+ * p99 Duration alarm fires at this fraction of the notifier function timeout.
+ * The alarm watches an invocation segment that is not suspended in a durable wait.
+ */
+const DURATION_P99_TIMEOUT_RATIO = 0.9;
 
 /**
  * CloudWatch Logs retention for the notifier Lambda.
@@ -109,6 +122,29 @@ export interface TargetPipeline {
 export interface CodePipelinePipelineExecutionEventNotifierFailureDetectionProps extends LambdaFailureDetection {}
 
 /**
+ * Opt-in Duration alarms for {@link CodePipelinePipelineExecutionEventNotifier}.
+ * Alarms are created only when `enabled` is true.
+ * They watch each invocation segment that is not suspended in a durable wait.
+ * This construct does not create an SNS topic for those alarms.
+ */
+export interface CodePipelinePipelineExecutionEventNotifierSaturationDetectionProps {
+  /**
+   * Create p95 and p99 Duration alarms when true.
+   *
+   * @default false
+   */
+  readonly enabled?: boolean;
+
+  /**
+   * Existing SNS topic notified when a Duration alarm enters ALARM.
+   * Omit it to create the alarms without an action.
+   *
+   * @default no alarm action
+   */
+  readonly alarmTopic?: ITopic;
+}
+
+/**
  * Properties for {@link CodePipelinePipelineExecutionEventNotifier}.
  */
 export interface CodePipelinePipelineExecutionEventNotifierProps {
@@ -173,6 +209,16 @@ export interface CodePipelinePipelineExecutionEventNotifierProps {
    * @default failure detection is omitted and no alarms are created
    */
   readonly failureDetection?: CodePipelinePipelineExecutionEventNotifierFailureDetectionProps;
+
+  /**
+   * Opt-in Duration alarms for the notifier Lambda.
+   * The alarms use the same timeout as the function.
+   * They watch each invocation segment that is not suspended in a durable wait, not the durable `executionTimeout`.
+   * Pass an existing topic as `alarmTopic` when the alarms should notify.
+   *
+   * @default saturation detection is omitted and no Duration alarms are created
+   */
+  readonly saturationDetection?: CodePipelinePipelineExecutionEventNotifierSaturationDetectionProps;
 }
 
 /**
@@ -283,6 +329,19 @@ export class CodePipelinePipelineExecutionEventNotifier extends Construct {
       logGroup,
       logFilters: [...NOTIFIER_LOG_FAILURE_FILTERS],
     });
+
+    // Duration alarms use the function timeout. Durable waits are not part of that measurement.
+    if (props.saturationDetection?.enabled === true) {
+      new LambdaSaturationDetector(this, 'SaturationDetection', {
+        alarmTopic: props.saturationDetection.alarmTopic,
+        lambdaFunction: fn,
+        durationNearTimeout: {
+          timeout,
+          p95Ratio: DURATION_P95_TIMEOUT_RATIO,
+          p99Ratio: DURATION_P99_TIMEOUT_RATIO,
+        },
+      });
+    }
 
     // Allow the notifier to publish notifications and look up pipeline tags.
     this.topic.grantPublish(fn);

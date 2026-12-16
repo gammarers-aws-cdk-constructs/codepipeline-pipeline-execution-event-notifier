@@ -31,6 +31,7 @@ export class CodePipelineEventNotifyStack extends Stack {
       durableRetentionPeriod: props.durableRetentionPeriod,
       eventPattern: props.eventPattern,
       failureDetection: props.failureDetection,
+      saturationDetection: props.saturationDetection,
     });
   }
 }

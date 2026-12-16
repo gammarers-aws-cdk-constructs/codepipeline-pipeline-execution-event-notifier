@@ -234,6 +234,7 @@ const codePipelinePipelineExecutionEventNotifierProps: CodePipelinePipelineExecu
 | <code><a href="#codepipeline-pipeline-execution-event-notifier.CodePipelinePipelineExecutionEventNotifierProps.property.eventPattern">eventPattern</a></code> | <code>aws-cdk-lib.aws_events.EventPattern</code> | EventBridge event pattern that triggers the notifier. |
 | <code><a href="#codepipeline-pipeline-execution-event-notifier.CodePipelinePipelineExecutionEventNotifierProps.property.failureDetection">failureDetection</a></code> | <code><a href="#codepipeline-pipeline-execution-event-notifier.CodePipelinePipelineExecutionEventNotifierFailureDetectionProps">CodePipelinePipelineExecutionEventNotifierFailureDetectionProps</a></code> | Opt-in CloudWatch alarms for Lambda `Errors`, `Throttles`, and a wait-timeout log. |
 | <code><a href="#codepipeline-pipeline-execution-event-notifier.CodePipelinePipelineExecutionEventNotifierProps.property.maxWaitDuration">maxWaitDuration</a></code> | <code>aws-cdk-lib.Duration</code> | Maximum duration to wait for execution state changes. |
+| <code><a href="#codepipeline-pipeline-execution-event-notifier.CodePipelinePipelineExecutionEventNotifierProps.property.saturationDetection">saturationDetection</a></code> | <code><a href="#codepipeline-pipeline-execution-event-notifier.CodePipelinePipelineExecutionEventNotifierSaturationDetectionProps">CodePipelinePipelineExecutionEventNotifierSaturationDetectionProps</a></code> | Opt-in Duration alarms for the notifier Lambda. |
 | <code><a href="#codepipeline-pipeline-execution-event-notifier.CodePipelinePipelineExecutionEventNotifierProps.property.timeout">timeout</a></code> | <code>aws-cdk-lib.Duration</code> | Timeout for a single notifier Lambda invocation. |
 | <code><a href="#codepipeline-pipeline-execution-event-notifier.CodePipelinePipelineExecutionEventNotifierProps.property.topic">topic</a></code> | <code>aws-cdk-lib.aws_sns.ITopic</code> | SNS topic that receives CodePipeline execution notification emails. |
 | <code><a href="#codepipeline-pipeline-execution-event-notifier.CodePipelinePipelineExecutionEventNotifierProps.property.waitInterval">waitInterval</a></code> | <code>aws-cdk-lib.Duration</code> | Interval between durable waits around `GetPipelineExecution` checks. |
@@ -309,6 +310,23 @@ and to the durable function `executionTimeout`.
 
 ---
 
+##### `saturationDetection`<sup>Optional</sup> <a name="saturationDetection" id="codepipeline-pipeline-execution-event-notifier.CodePipelinePipelineExecutionEventNotifierProps.property.saturationDetection"></a>
+
+```typescript
+public readonly saturationDetection: CodePipelinePipelineExecutionEventNotifierSaturationDetectionProps;
+```
+
+- *Type:* <a href="#codepipeline-pipeline-execution-event-notifier.CodePipelinePipelineExecutionEventNotifierSaturationDetectionProps">CodePipelinePipelineExecutionEventNotifierSaturationDetectionProps</a>
+- *Default:* saturation detection is omitted and no Duration alarms are created
+
+Opt-in Duration alarms for the notifier Lambda.
+
+The alarms use the same timeout as the function.
+They watch each invocation segment that is not suspended in a durable wait, not the durable `executionTimeout`.
+Pass an existing topic as `alarmTopic` when the alarms should notify.
+
+---
+
 ##### `timeout`<sup>Optional</sup> <a name="timeout" id="codepipeline-pipeline-execution-event-notifier.CodePipelinePipelineExecutionEventNotifierProps.property.timeout"></a>
 
 ```typescript
@@ -352,6 +370,59 @@ public readonly waitInterval: Duration;
 - *Default:* Duration.seconds(10)
 
 Interval between durable waits around `GetPipelineExecution` checks.
+
+---
+
+### CodePipelinePipelineExecutionEventNotifierSaturationDetectionProps <a name="CodePipelinePipelineExecutionEventNotifierSaturationDetectionProps" id="codepipeline-pipeline-execution-event-notifier.CodePipelinePipelineExecutionEventNotifierSaturationDetectionProps"></a>
+
+Opt-in Duration alarms for {@link CodePipelinePipelineExecutionEventNotifier}.
+
+Alarms are created only when `enabled` is true.
+They watch each invocation segment that is not suspended in a durable wait.
+This construct does not create an SNS topic for those alarms.
+
+#### Initializer <a name="Initializer" id="codepipeline-pipeline-execution-event-notifier.CodePipelinePipelineExecutionEventNotifierSaturationDetectionProps.Initializer"></a>
+
+```typescript
+import { CodePipelinePipelineExecutionEventNotifierSaturationDetectionProps } from 'codepipeline-pipeline-execution-event-notifier'
+
+const codePipelinePipelineExecutionEventNotifierSaturationDetectionProps: CodePipelinePipelineExecutionEventNotifierSaturationDetectionProps = { ... }
+```
+
+#### Properties <a name="Properties" id="Properties"></a>
+
+| **Name** | **Type** | **Description** |
+| --- | --- | --- |
+| <code><a href="#codepipeline-pipeline-execution-event-notifier.CodePipelinePipelineExecutionEventNotifierSaturationDetectionProps.property.alarmTopic">alarmTopic</a></code> | <code>aws-cdk-lib.aws_sns.ITopic</code> | Existing SNS topic notified when a Duration alarm enters ALARM. |
+| <code><a href="#codepipeline-pipeline-execution-event-notifier.CodePipelinePipelineExecutionEventNotifierSaturationDetectionProps.property.enabled">enabled</a></code> | <code>boolean</code> | Create p95 and p99 Duration alarms when true. |
+
+---
+
+##### `alarmTopic`<sup>Optional</sup> <a name="alarmTopic" id="codepipeline-pipeline-execution-event-notifier.CodePipelinePipelineExecutionEventNotifierSaturationDetectionProps.property.alarmTopic"></a>
+
+```typescript
+public readonly alarmTopic: ITopic;
+```
+
+- *Type:* aws-cdk-lib.aws_sns.ITopic
+- *Default:* no alarm action
+
+Existing SNS topic notified when a Duration alarm enters ALARM.
+
+Omit it to create the alarms without an action.
+
+---
+
+##### `enabled`<sup>Optional</sup> <a name="enabled" id="codepipeline-pipeline-execution-event-notifier.CodePipelinePipelineExecutionEventNotifierSaturationDetectionProps.property.enabled"></a>
+
+```typescript
+public readonly enabled: boolean;
+```
+
+- *Type:* boolean
+- *Default:* false
+
+Create p95 and p99 Duration alarms when true.
 
 ---
 

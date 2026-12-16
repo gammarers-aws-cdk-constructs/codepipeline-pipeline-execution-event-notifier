@@ -10,6 +10,7 @@ const project = new ProjenCdkConstructLibrary({
   peerDeps: [
     'construct-resource-criteria@^0.2.0',
     'lambda-failure-detector@^0.2.3',
+    'lambda-saturation-detector@^0.2.3',
   ],
   devDeps: [
     '@gammarers/projen-projects@^0.8.3',
