@@ -20,7 +20,7 @@ const project = new ProjenCdkConstructLibrary({
     '@smithy/node-http-handler@^4.14.1',
     'aws-sdk-client-mock@^4.1.0',
     'aws-sdk-client-mock-jest@^4.1.0',
-    '@aws/durable-execution-sdk-js@^2.7.1',
+    '@aws/durable-execution-sdk-js@^3.2.0',
     '@aws/durable-execution-sdk-js-testing@^1.3.1',
     'strict-env-resolver@^0.10.2',
   ],
