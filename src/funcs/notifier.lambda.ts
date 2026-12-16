@@ -34,6 +34,7 @@ import {
   ENV_TARGET_PIPELINE_TAGS,
   ENV_WAIT_INTERVAL_SECONDS,
   NOTIFICATION_ACTION,
+  PIPELINE_EXECUTION_NOTIFIER_FAILED_EVENT,
   PIPELINE_EXECUTION_WAIT_TIMED_OUT_EVENT,
 } from '../settings/consts';
 
@@ -269,6 +270,30 @@ const isTargetPipelineEvent = async (
  * then waits for a terminal state with durable waits between GetPipelineExecution calls.
  */
 const handleEvent = async (
+  event: CodePipelineExecutionStartedEvent,
+  durable: DurableContext,
+): Promise<void> => {
+  try {
+    await notifyPipelineExecution(event, durable);
+  } catch (error) {
+    const identity = resolvePipelineExecutionIdentity(
+      event.detail?.pipeline,
+      event.detail?.['execution-id'],
+    );
+    console.error(JSON.stringify({
+      event: PIPELINE_EXECUTION_NOTIFIER_FAILED_EVENT,
+      pipelineName: identity?.pipelineName,
+      executionId: identity?.executionId,
+      message: (error as Error).message,
+    }));
+    throw error;
+  }
+};
+
+/**
+ * Notifies one pipeline execution. Thrown failures are logged by {@link handleEvent}.
+ */
+const notifyPipelineExecution = async (
   event: CodePipelineExecutionStartedEvent,
   durable: DurableContext,
 ): Promise<void> => {

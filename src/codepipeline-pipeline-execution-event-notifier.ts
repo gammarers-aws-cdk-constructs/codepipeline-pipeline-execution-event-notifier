@@ -23,6 +23,7 @@ import {
   ENV_TARGET_PIPELINE_ARNS,
   ENV_TARGET_PIPELINE_TAGS,
   ENV_WAIT_INTERVAL_SECONDS,
+  PIPELINE_EXECUTION_NOTIFIER_FAILED_EVENT,
   PIPELINE_EXECUTION_WAIT_TIMED_OUT_EVENT,
 } from './settings/consts';
 
@@ -53,7 +54,8 @@ const NOTIFIER_LOG_RETENTION = RetentionDays.ONE_MONTH;
 const NOTIFIER_FAILURE_METRIC_NAMESPACE = 'CodePipelinePipelineExecutionEventNotifier';
 
 /**
- * Log metric filters for business failures that do not increment Lambda `Errors`.
+ * Log metric filters for notifier business failures.
+ * The wait-timeout log does not increment Lambda `Errors`. A thrown failure is logged and rethrown.
  */
 const NOTIFIER_LOG_FAILURE_FILTERS: LogFailureFilter[] = [
   {
@@ -61,6 +63,12 @@ const NOTIFIER_LOG_FAILURE_FILTERS: LogFailureFilter[] = [
     filterPattern: `"${PIPELINE_EXECUTION_WAIT_TIMED_OUT_EVENT}"`,
     metricNamespace: NOTIFIER_FAILURE_METRIC_NAMESPACE,
     metricName: PIPELINE_EXECUTION_WAIT_TIMED_OUT_EVENT,
+  },
+  {
+    id: PIPELINE_EXECUTION_NOTIFIER_FAILED_EVENT,
+    filterPattern: `"${PIPELINE_EXECUTION_NOTIFIER_FAILED_EVENT}"`,
+    metricNamespace: NOTIFIER_FAILURE_METRIC_NAMESPACE,
+    metricName: PIPELINE_EXECUTION_NOTIFIER_FAILED_EVENT,
   },
 ];
 

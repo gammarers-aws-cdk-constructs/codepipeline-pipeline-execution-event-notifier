@@ -20,7 +20,7 @@ exports[`CodePipelinePipelineExecutionEventNotifier template snapshots for major
           "S3Bucket": {
             "Fn::Sub": "cdk-hnb659fds-assets-\${AWS::AccountId}-\${AWS::Region}",
           },
-          "S3Key": "41dd79417a7783c8243547225db348295a98dd873d453aa4c708d2b75d4e4e77.zip",
+          "S3Key": "36b4b3521511e708b3885f8c868461861c894daede63ec0430a95aa9e48d3834.zip",
         },
         "Description": "src/funcs/notifier.lambda.ts",
         "DurableConfig": {
@@ -63,7 +63,7 @@ exports[`CodePipelinePipelineExecutionEventNotifier template snapshots for major
         },
         "FunctionVersion": {
           "Fn::GetAtt": [
-            "NotifierNotifierFunctionCurrentVersion5306DED1ca4127c8bfcfd3455ee31f1cfa7b76f6",
+            "NotifierNotifierFunctionCurrentVersion5306DED122f886ed129929dbc4dc7923230657eb",
             "Version",
           ],
         },
@@ -71,7 +71,7 @@ exports[`CodePipelinePipelineExecutionEventNotifier template snapshots for major
       },
       "Type": "AWS::Lambda::Alias",
     },
-    "NotifierNotifierFunctionCurrentVersion5306DED1ca4127c8bfcfd3455ee31f1cfa7b76f6": {
+    "NotifierNotifierFunctionCurrentVersion5306DED122f886ed129929dbc4dc7923230657eb": {
       "Metadata": {
         "aws:cdk:do-not-refactor": true,
       },
@@ -249,7 +249,7 @@ exports[`CodePipelinePipelineExecutionEventNotifier template snapshots for major
           "S3Bucket": {
             "Fn::Sub": "cdk-hnb659fds-assets-\${AWS::AccountId}-\${AWS::Region}",
           },
-          "S3Key": "41dd79417a7783c8243547225db348295a98dd873d453aa4c708d2b75d4e4e77.zip",
+          "S3Key": "36b4b3521511e708b3885f8c868461861c894daede63ec0430a95aa9e48d3834.zip",
         },
         "Description": "src/funcs/notifier.lambda.ts",
         "DurableConfig": {
@@ -291,7 +291,7 @@ exports[`CodePipelinePipelineExecutionEventNotifier template snapshots for major
         },
         "FunctionVersion": {
           "Fn::GetAtt": [
-            "NotifierNotifierFunctionCurrentVersion5306DED1294a24c1a790cb82943083a1542b89f4",
+            "NotifierNotifierFunctionCurrentVersion5306DED110df2b6f3407a688fa3609663d9c667f",
             "Version",
           ],
         },
@@ -299,7 +299,7 @@ exports[`CodePipelinePipelineExecutionEventNotifier template snapshots for major
       },
       "Type": "AWS::Lambda::Alias",
     },
-    "NotifierNotifierFunctionCurrentVersion5306DED1294a24c1a790cb82943083a1542b89f4": {
+    "NotifierNotifierFunctionCurrentVersion5306DED110df2b6f3407a688fa3609663d9c667f": {
       "Metadata": {
         "aws:cdk:do-not-refactor": true,
       },
@@ -496,7 +496,7 @@ exports[`CodePipelinePipelineExecutionEventNotifier template snapshots for major
           "S3Bucket": {
             "Fn::Sub": "cdk-hnb659fds-assets-\${AWS::AccountId}-\${AWS::Region}",
           },
-          "S3Key": "41dd79417a7783c8243547225db348295a98dd873d453aa4c708d2b75d4e4e77.zip",
+          "S3Key": "36b4b3521511e708b3885f8c868461861c894daede63ec0430a95aa9e48d3834.zip",
         },
         "Description": "src/funcs/notifier.lambda.ts",
         "DurableConfig": {
@@ -538,7 +538,7 @@ exports[`CodePipelinePipelineExecutionEventNotifier template snapshots for major
         },
         "FunctionVersion": {
           "Fn::GetAtt": [
-            "NotifierNotifierFunctionCurrentVersion5306DED14f9b4259f522ca1fe95154b464ec33c2",
+            "NotifierNotifierFunctionCurrentVersion5306DED11dd7d2b2bfb02beac5450ea07e19c7e5",
             "Version",
           ],
         },
@@ -546,7 +546,7 @@ exports[`CodePipelinePipelineExecutionEventNotifier template snapshots for major
       },
       "Type": "AWS::Lambda::Alias",
     },
-    "NotifierNotifierFunctionCurrentVersion5306DED14f9b4259f522ca1fe95154b464ec33c2": {
+    "NotifierNotifierFunctionCurrentVersion5306DED11dd7d2b2bfb02beac5450ea07e19c7e5": {
       "Metadata": {
         "aws:cdk:do-not-refactor": true,
       },
@@ -746,7 +746,7 @@ exports[`CodePipelinePipelineExecutionEventNotifier template snapshots for major
           "S3Bucket": {
             "Fn::Sub": "cdk-hnb659fds-assets-\${AWS::AccountId}-\${AWS::Region}",
           },
-          "S3Key": "41dd79417a7783c8243547225db348295a98dd873d453aa4c708d2b75d4e4e77.zip",
+          "S3Key": "36b4b3521511e708b3885f8c868461861c894daede63ec0430a95aa9e48d3834.zip",
         },
         "Description": "src/funcs/notifier.lambda.ts",
         "DurableConfig": {
@@ -788,7 +788,7 @@ exports[`CodePipelinePipelineExecutionEventNotifier template snapshots for major
         },
         "FunctionVersion": {
           "Fn::GetAtt": [
-            "NotifierNotifierFunctionCurrentVersion5306DED138d741622d5be16e4db9d3975cde5b4d",
+            "NotifierNotifierFunctionCurrentVersion5306DED1a8a010a8673a05ab21c7968ede4d7c6c",
             "Version",
           ],
         },
@@ -796,7 +796,7 @@ exports[`CodePipelinePipelineExecutionEventNotifier template snapshots for major
       },
       "Type": "AWS::Lambda::Alias",
     },
-    "NotifierNotifierFunctionCurrentVersion5306DED138d741622d5be16e4db9d3975cde5b4d": {
+    "NotifierNotifierFunctionCurrentVersion5306DED1a8a010a8673a05ab21c7968ede4d7c6c": {
       "Metadata": {
         "aws:cdk:do-not-refactor": true,
       },
@@ -1038,6 +1038,41 @@ exports[`CodePipelinePipelineExecutionEventNotifier template snapshots for major
       },
       "Type": "AWS::CloudWatch::Alarm",
     },
+    "NotifierFailureDetectorPipelineExecutionNotifierFailedAlarm6AB17C84": {
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "AlarmTopicD01E77F9",
+          },
+        ],
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "EvaluationPeriods": 1,
+        "MetricName": "PipelineExecutionNotifierFailed",
+        "Namespace": "CodePipelinePipelineExecutionEventNotifier",
+        "Period": 300,
+        "Statistic": "Sum",
+        "Threshold": 1,
+        "TreatMissingData": "notBreaching",
+      },
+      "Type": "AWS::CloudWatch::Alarm",
+    },
+    "NotifierFailureDetectorPipelineExecutionNotifierFailedMetricDA50BEF0": {
+      "Properties": {
+        "FilterPattern": ""PipelineExecutionNotifierFailed"",
+        "LogGroupName": {
+          "Ref": "NotifierNotifierLogGroup48EA0613",
+        },
+        "MetricTransformations": [
+          {
+            "DefaultValue": 0,
+            "MetricName": "PipelineExecutionNotifierFailed",
+            "MetricNamespace": "CodePipelinePipelineExecutionEventNotifier",
+            "MetricValue": "1",
+          },
+        ],
+      },
+      "Type": "AWS::Logs::MetricFilter",
+    },
     "NotifierFailureDetectorPipelineExecutionWaitTimedOutAlarm0E1878B9": {
       "Properties": {
         "AlarmActions": [
@@ -1083,7 +1118,7 @@ exports[`CodePipelinePipelineExecutionEventNotifier template snapshots for major
           "S3Bucket": {
             "Fn::Sub": "cdk-hnb659fds-assets-\${AWS::AccountId}-\${AWS::Region}",
           },
-          "S3Key": "41dd79417a7783c8243547225db348295a98dd873d453aa4c708d2b75d4e4e77.zip",
+          "S3Key": "36b4b3521511e708b3885f8c868461861c894daede63ec0430a95aa9e48d3834.zip",
         },
         "Description": "src/funcs/notifier.lambda.ts",
         "DurableConfig": {
@@ -1125,7 +1160,7 @@ exports[`CodePipelinePipelineExecutionEventNotifier template snapshots for major
         },
         "FunctionVersion": {
           "Fn::GetAtt": [
-            "NotifierNotifierFunctionCurrentVersion5306DED14f9b4259f522ca1fe95154b464ec33c2",
+            "NotifierNotifierFunctionCurrentVersion5306DED11dd7d2b2bfb02beac5450ea07e19c7e5",
             "Version",
           ],
         },
@@ -1133,7 +1168,7 @@ exports[`CodePipelinePipelineExecutionEventNotifier template snapshots for major
       },
       "Type": "AWS::Lambda::Alias",
     },
-    "NotifierNotifierFunctionCurrentVersion5306DED14f9b4259f522ca1fe95154b464ec33c2": {
+    "NotifierNotifierFunctionCurrentVersion5306DED11dd7d2b2bfb02beac5450ea07e19c7e5": {
       "Metadata": {
         "aws:cdk:do-not-refactor": true,
       },

@@ -44,6 +44,12 @@ export const DEFAULT_MAX_WAIT_MINUTES = 14;
 export const PIPELINE_EXECUTION_WAIT_TIMED_OUT_EVENT = 'PipelineExecutionWaitTimedOut';
 
 /**
+ * Structured log event emitted when the notifier throws.
+ * The construct's log metric filter matches this token.
+ */
+export const PIPELINE_EXECUTION_NOTIFIER_FAILED_EVENT = 'PipelineExecutionNotifierFailed';
+
+/**
  * `action` values placed in the SNS email subject.
  */
 export const NOTIFICATION_ACTION = Object.freeze({

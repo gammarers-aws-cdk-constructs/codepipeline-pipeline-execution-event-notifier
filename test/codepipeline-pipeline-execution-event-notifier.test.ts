@@ -295,8 +295,8 @@ describe('CodePipelinePipelineExecutionEventNotifier', () => {
       });
 
       const template = Template.fromStack(stack);
-      template.resourceCountIs('AWS::CloudWatch::Alarm', 3);
-      template.resourceCountIs('AWS::Logs::MetricFilter', 1);
+      template.resourceCountIs('AWS::CloudWatch::Alarm', 4);
+      template.resourceCountIs('AWS::Logs::MetricFilter', 2);
       template.hasResourceProperties('AWS::Logs::MetricFilter', {
         FilterPattern: '"PipelineExecutionWaitTimedOut"',
         MetricTransformations: [
@@ -335,7 +335,7 @@ describe('CodePipelinePipelineExecutionEventNotifier', () => {
       const topicLogicalId = Object.keys(template.findResources('AWS::SNS::Topic')).find((id) => id.startsWith('AlarmTopic'));
       expect(topicLogicalId).toBeDefined();
       const alarms = template.findResources('AWS::CloudWatch::Alarm');
-      expect(Object.keys(alarms)).toHaveLength(3);
+      expect(Object.keys(alarms)).toHaveLength(4);
       for (const alarm of Object.values(alarms)) {
         expect(alarm.Properties.AlarmActions).toEqual([{ Ref: topicLogicalId }]);
       }
