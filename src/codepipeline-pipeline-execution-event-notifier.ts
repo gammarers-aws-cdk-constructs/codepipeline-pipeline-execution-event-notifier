@@ -12,7 +12,6 @@ import { Construct } from 'constructs';
 import {
   createLambdaFailureDetector,
   type LambdaFailureDetection,
-  type LogFailureFilter,
 } from 'lambda-failure-detector';
 import { NotifierFunction } from './funcs/notifier-function';
 import {
@@ -54,23 +53,34 @@ const NOTIFIER_LOG_RETENTION = RetentionDays.ONE_MONTH;
 const NOTIFIER_FAILURE_METRIC_NAMESPACE = 'CodePipelinePipelineExecutionEventNotifier';
 
 /**
- * Log metric filters for notifier business failures.
- * The wait-timeout log does not increment Lambda `Errors`. A thrown failure is logged and rethrown.
+ * Log metric filter for a wait that ends without a terminal status.
+ * That log does not increment Lambda `Errors`.
  */
-const NOTIFIER_LOG_FAILURE_FILTERS: LogFailureFilter[] = [
-  {
-    id: PIPELINE_EXECUTION_WAIT_TIMED_OUT_EVENT,
-    filterPattern: `"${PIPELINE_EXECUTION_WAIT_TIMED_OUT_EVENT}"`,
-    metricNamespace: NOTIFIER_FAILURE_METRIC_NAMESPACE,
-    metricName: PIPELINE_EXECUTION_WAIT_TIMED_OUT_EVENT,
-  },
-  {
-    id: PIPELINE_EXECUTION_NOTIFIER_FAILED_EVENT,
-    filterPattern: `"${PIPELINE_EXECUTION_NOTIFIER_FAILED_EVENT}"`,
-    metricNamespace: NOTIFIER_FAILURE_METRIC_NAMESPACE,
-    metricName: PIPELINE_EXECUTION_NOTIFIER_FAILED_EVENT,
-  },
-];
+const NOTIFIER_WAIT_TIMED_OUT_LOG_FILTER = Object.freeze({
+  id: PIPELINE_EXECUTION_WAIT_TIMED_OUT_EVENT,
+  filterPattern: `"${PIPELINE_EXECUTION_WAIT_TIMED_OUT_EVENT}"`,
+  metricNamespace: NOTIFIER_FAILURE_METRIC_NAMESPACE,
+  metricName: PIPELINE_EXECUTION_WAIT_TIMED_OUT_EVENT,
+} as const);
+
+/**
+ * Log metric filter for a thrown notifier failure.
+ * The handler logs this token and rethrows the same error.
+ */
+const NOTIFIER_FAILED_LOG_FILTER = Object.freeze({
+  id: PIPELINE_EXECUTION_NOTIFIER_FAILED_EVENT,
+  filterPattern: `"${PIPELINE_EXECUTION_NOTIFIER_FAILED_EVENT}"`,
+  metricNamespace: NOTIFIER_FAILURE_METRIC_NAMESPACE,
+  metricName: PIPELINE_EXECUTION_NOTIFIER_FAILED_EVENT,
+} as const);
+
+/**
+ * Log metric filters for notifier business failures.
+ */
+const NOTIFIER_LOG_FAILURE_FILTERS = Object.freeze([
+  NOTIFIER_WAIT_TIMED_OUT_LOG_FILTER,
+  NOTIFIER_FAILED_LOG_FILTER,
+] as const);
 
 /**
  * Selection criteria for pipelines that should trigger notifications.
@@ -271,7 +281,7 @@ export class CodePipelinePipelineExecutionEventNotifier extends Construct {
       failureDetection: props.failureDetection,
       lambdaFunction: fn,
       logGroup,
-      logFilters: NOTIFIER_LOG_FAILURE_FILTERS,
+      logFilters: [...NOTIFIER_LOG_FAILURE_FILTERS],
     });
 
     // Allow the notifier to publish notifications and look up pipeline tags.
