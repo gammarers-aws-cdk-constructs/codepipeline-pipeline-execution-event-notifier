@@ -9,6 +9,7 @@ import { PublishCommand, SNSClient } from '@aws-sdk/client-sns';
 import type { EventBridgeEvent } from 'aws-lambda';
 import { mockClient } from 'aws-sdk-client-mock';
 import 'aws-sdk-client-mock-jest';
+import { notificationSummary } from '../src/funcs/core/notification-message';
 import { handler } from '../src/funcs/notifier.lambda';
 
 const snsMock = mockClient(SNSClient);
@@ -53,18 +54,48 @@ const makeEvent = (
   detail,
 });
 
-const publishedPayloads = (): Array<Record<string, unknown>> =>
+type PublishedEmail = {
+  readonly subject: string;
+  readonly message: string;
+};
+
+const publishedEmails = (): PublishedEmail[] =>
   snsMock.commandCalls(PublishCommand).map((call) => {
+    const subject = call.args[0].input.Subject;
     const message = call.args[0].input.Message;
-    if (typeof message !== 'string') {
-      throw new Error('PublishCommand Message must be a string');
+    if (typeof subject !== 'string' || typeof message !== 'string') {
+      throw new Error('PublishCommand Subject and Message must be strings');
     }
-    const parsed: unknown = JSON.parse(message);
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-      throw new Error('PublishCommand Message must be a JSON object');
-    }
-    return parsed as Record<string, unknown>;
+    return { subject, message };
   });
+
+const expectEmail = (
+  email: PublishedEmail,
+  fields: {
+    account: string;
+    region: string;
+    status: string;
+    action: 'started' | 'status-changed' | 'timed-out' | 'missing-identity';
+    pipeline: string;
+    executionId: string;
+  },
+): void => {
+  const title = `[${fields.account}] ${fields.pipeline} ${fields.status} ${fields.action}`;
+  const lines = email.message.split('\n');
+  expect(email.subject).toBe(title);
+  expect(lines).toEqual([
+    title,
+    '',
+    notificationSummary(fields),
+    '',
+    `🚦 Status: ${fields.status}`,
+    expect.stringMatching(/^🕐 ObservedAt: \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/),
+    `🆔 ExecutionId: ${fields.executionId}`,
+    `📦 Pipeline: ${fields.pipeline}`,
+    `🌐 Region: ${fields.region}`,
+    `👤 Account: ${fields.account}`,
+  ]);
+};
 
 const expectPublishedToTopic = (times: number): void => {
   expect(snsMock).toHaveReceivedCommandTimes(PublishCommand, times);
@@ -136,20 +167,21 @@ describe('notifier.lambda handler', () => {
         name: 'missing pipeline',
         detail: { 'state': 'STARTED', 'execution-id': EXECUTION_ID },
       },
-    ])('publishes an error note when $name', async ({ detail }) => {
+    ])('publishes a missing-identity email when $name', async ({ detail }) => {
       const execution = await runHandler(makeEvent(detail));
 
       expect(execution.getStatus()).toBe('SUCCEEDED');
       expect(codepipelineMock).not.toHaveReceivedCommand(ListTagsForResourceCommand);
       expect(codepipelineMock).not.toHaveReceivedCommand(GetPipelineExecutionCommand);
       expectPublishedToTopic(1);
-      expect(publishedPayloads()).toEqual([
-        expect.objectContaining({
-          type: 'codepipeline.execution',
-          phase: 'eventbridge',
-          note: 'Missing pipelineName or executionId in event.detail',
-        }),
-      ]);
+      expectEmail(publishedEmails()[0], {
+        account: '123456789012',
+        region: 'us-east-1',
+        status: detail.state ?? '',
+        action: 'missing-identity',
+        pipeline: detail.pipeline ?? '',
+        executionId: detail['execution-id'] ?? '',
+      });
     });
   });
 
@@ -251,21 +283,34 @@ describe('notifier.lambda handler', () => {
       expect(codepipelineMock).toHaveReceivedCommandTimes(GetPipelineExecutionCommand, 1);
       expectPipelineLookup();
       expectPublishedToTopic(2);
-      expect(publishedPayloads()).toEqual([
-        expect.objectContaining({
-          phase: 'eventbridge',
-          observedState: 'STARTED',
-          pipelineName: PIPELINE_NAME,
-          executionId: EXECUTION_ID,
-        }),
-        expect.objectContaining({
-          phase: 'wait',
-          observedState,
-          pipelineName: PIPELINE_NAME,
-          executionId: EXECUTION_ID,
-        }),
+      const emails = publishedEmails();
+      expectEmail(emails[0], {
+        account: '123456789012',
+        region: 'us-east-1',
+        status: 'STARTED',
+        action: 'started',
+        pipeline: PIPELINE_NAME,
+        executionId: EXECUTION_ID,
+      });
+      expectEmail(emails[1], {
+        account: '123456789012',
+        region: 'us-east-1',
+        status: observedState,
+        action: 'status-changed',
+        pipeline: PIPELINE_NAME,
+        executionId: EXECUTION_ID,
+      });
+      expect(emails.some((email) => email.subject.endsWith(' timed-out'))).toBe(false);
+      const history = JSON.stringify(execution.getHistoryEvents());
+      expect(history).toContain(PIPELINE_NAME);
+      expect(history).toContain(EXECUTION_ID);
+      expect(history).not.toContain(TOPIC_ARN);
+      expect(execution.getOperations().map((operation) => operation.getName())).toEqual([
+        'resolve-target-pipeline',
+        'publish-started',
+        'get-status-0',
+        'publish-status-0',
       ]);
-      expect(publishedPayloads().some((payload) => payload.note === 'Waiting timed out before terminal state.')).toBe(false);
     });
   });
 
@@ -282,10 +327,11 @@ describe('notifier.lambda handler', () => {
     expect(codepipelineMock).toHaveReceivedCommandTimes(GetPipelineExecutionCommand, 3);
     expectPipelineLookup();
     expectPublishedToTopic(3);
-    expect(publishedPayloads()).toEqual([
-      expect.objectContaining({ phase: 'eventbridge', observedState: 'STARTED' }),
-      expect.objectContaining({ phase: 'wait', observedState: 'INPROGRESS' }),
-      expect.objectContaining({ phase: 'wait', observedState: 'SUCCEEDED' }),
+    const emails = publishedEmails();
+    expect(emails.map((email) => email.subject)).toEqual([
+      `[123456789012] ${PIPELINE_NAME} STARTED started`,
+      `[123456789012] ${PIPELINE_NAME} INPROGRESS status-changed`,
+      `[123456789012] ${PIPELINE_NAME} SUCCEEDED status-changed`,
     ]);
   });
 
@@ -304,21 +350,11 @@ describe('notifier.lambda handler', () => {
     errorLog.mockRestore();
     expect(codepipelineMock).toHaveReceivedCommandTimes(GetPipelineExecutionCommand, 2);
     expectPipelineLookup();
-    const payloads = publishedPayloads();
-    expectPublishedToTopic(payloads.length);
-    expect(payloads[0]).toEqual(expect.objectContaining({
-      phase: 'eventbridge',
-      observedState: 'STARTED',
-    }));
-    expect(payloads[1]).toEqual(expect.objectContaining({
-      phase: 'wait',
-      observedState: 'INPROGRESS',
-    }));
-    expect(payloads[payloads.length - 1]).toEqual(expect.objectContaining({
-      phase: 'wait',
-      observedState: 'INPROGRESS',
-      note: 'Waiting timed out before terminal state.',
-    }));
+    const emails = publishedEmails();
+    expectPublishedToTopic(emails.length);
+    expect(emails[0].subject).toBe(`[123456789012] ${PIPELINE_NAME} STARTED started`);
+    expect(emails[1].subject).toBe(`[123456789012] ${PIPELINE_NAME} INPROGRESS status-changed`);
+    expect(emails[emails.length - 1].subject).toBe(`[123456789012] ${PIPELINE_NAME} INPROGRESS timed-out`);
   });
 
   it('defaults observedState to STARTED when detail.state is absent', async () => {
@@ -332,10 +368,7 @@ describe('notifier.lambda handler', () => {
     }));
 
     expectPublishedToTopic(2);
-    expect(publishedPayloads()[0]).toEqual(expect.objectContaining({
-      phase: 'eventbridge',
-      observedState: 'STARTED',
-    }));
+    expect(publishedEmails()[0].subject).toBe(`[123456789012] ${PIPELINE_NAME} STARTED started`);
   });
 
   it.each([

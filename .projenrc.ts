@@ -6,7 +6,7 @@ const project = new ProjenCdkConstructLibrary({
   cdkVersion: '2.232.0',
   name: 'codepipeline-pipeline-execution-event-notifier',
   repositoryUrl: 'https://github.com/gammarers-aws-cdk-constructs/codepipeline-pipeline-execution-event-notifier.git',
-  description: 'CDK construct that listens to AWS CodePipeline execution STARTED events via EventBridge, invokes a durable Lambda notifier, and publishes execution state changes to an SNS topic.',
+  description: 'CDK construct that listens to AWS CodePipeline execution STARTED events via EventBridge, invokes a durable Lambda notifier, and publishes each execution status to an SNS topic as an email subject and text body.',
   peerDeps: [
     'construct-resource-criteria@^0.2.0',
     'lambda-failure-detector@^0.2.3',

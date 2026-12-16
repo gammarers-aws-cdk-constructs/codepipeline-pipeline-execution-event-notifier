@@ -1,6 +1,6 @@
 {
   "name": "codepipeline-pipeline-execution-event-notifier",
-  "description": "CDK construct that listens to AWS CodePipeline execution STARTED events via EventBridge, invokes a durable Lambda notifier, and publishes execution state changes to an SNS topic.",
+  "description": "CDK construct that listens to AWS CodePipeline execution STARTED events via EventBridge, invokes a durable Lambda notifier, and publishes each execution status to an SNS topic as an email subject and text body.",
   "repository": {
     "type": "git",
     "url": "https://github.com/gammarers-aws-cdk-constructs/codepipeline-pipeline-execution-event-notifier.git"

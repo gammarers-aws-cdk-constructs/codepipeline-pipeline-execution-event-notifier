@@ -100,7 +100,10 @@ export interface CodePipelinePipelineExecutionEventNotifierProps {
   readonly targetPipeline: TargetPipeline;
 
   /**
-   * SNS topic that receives CodePipeline execution notifications.
+   * SNS topic that receives CodePipeline execution notification emails.
+   * The subject is `[account] pipeline status action`.
+   * The body places one sentence between the title and the field list.
+   * The list has status, observed time, execution id, pipeline, region, and account.
    * Subscriptions (email/HTTP/etc.) are intentionally not managed by this construct.
    *
    * @default - a new topic is created
@@ -188,11 +191,12 @@ const resolveTargetPipelineArns = (arns: string[] | undefined): string[] | undef
 
 /**
  * Provisions an EventBridge rule that listens for CodePipeline execution STARTED events,
- * then invokes a durable notifier Lambda which publishes execution state changes to an SNS topic.
+ * then invokes a durable notifier Lambda which publishes each execution status to an SNS topic
+ * as an email subject and a text body.
  */
 export class CodePipelinePipelineExecutionEventNotifier extends Construct {
   /**
-   * SNS topic that receives CodePipeline execution notifications.
+   * SNS topic that receives CodePipeline execution notification emails.
    */
   public readonly topic: ITopic;
 
