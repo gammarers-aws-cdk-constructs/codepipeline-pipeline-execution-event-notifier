@@ -4,16 +4,16 @@ import { LambdaFunction } from 'aws-cdk-lib/aws-events-targets';
 import { PolicyStatement } from 'aws-cdk-lib/aws-iam';
 import { LogGroup, RetentionDays } from 'aws-cdk-lib/aws-logs';
 import { Topic, type ITopic } from 'aws-cdk-lib/aws-sns';
-import {
-  ConstructResourceCriteria,
-  type ConstructResourceTagCriteria,
-} from 'construct-resource-criteria';
 import { Construct } from 'constructs';
 import {
   createLambdaFailureDetector,
   type LambdaFailureDetection,
 } from 'lambda-failure-detector';
 import { LambdaSaturationDetector } from 'lambda-saturation-detector';
+import {
+  ResourceCriteriaValidator,
+  type ConstructResourceTagCriteria,
+} from 'resource-criteria-validator';
 import { NotifierFunction } from './funcs/notifier-function';
 import {
   DEFAULT_MAX_WAIT_MINUTES,
@@ -272,7 +272,7 @@ export class CodePipelinePipelineExecutionEventNotifier extends Construct {
   constructor(scope: Construct, id: string, props: CodePipelinePipelineExecutionEventNotifierProps) {
     super(scope, id);
 
-    const targetPipelineTags = ConstructResourceCriteria.resolveTagCriteria(props.targetPipeline.tags, {
+    const targetPipelineTags = ResourceCriteriaValidator.resolveTagCriteria(props.targetPipeline.tags, {
       propPath: 'targetPipeline.tags',
     });
     const targetPipelineArns = resolveTargetPipelineArns(props.targetPipeline.arns);

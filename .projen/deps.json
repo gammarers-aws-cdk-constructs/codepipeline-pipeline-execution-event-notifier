@@ -151,11 +151,6 @@
       "type": "peer"
     },
     {
-      "name": "construct-resource-criteria",
-      "version": "^0.2.0",
-      "type": "peer"
-    },
-    {
       "name": "constructs",
       "version": "^10.5.1",
       "type": "peer"
@@ -168,6 +163,11 @@
     {
       "name": "lambda-saturation-detector",
       "version": "^0.2.3",
+      "type": "peer"
+    },
+    {
+      "name": "resource-criteria-validator",
+      "version": "^0.4.0",
       "type": "peer"
     }
   ],

@@ -88,7 +88,7 @@ app.synth();
 
 Deploy checklist:
 
-1. Install this package and peers (`aws-cdk-lib`, `constructs`, `construct-resource-criteria`, `lambda-failure-detector`, `lambda-saturation-detector`) in your CDK app.
+1. Install this package and peers (`aws-cdk-lib`, `constructs`, `resource-criteria-validator`, `lambda-failure-detector`, `lambda-saturation-detector`) in your CDK app.
 2. Tag each pipeline that should notify with `Notify=true`, or change `targetPipeline.tags` to match your pipelines.
 3. From the CDK app: `npx cdk deploy CodePipelineEventNotifyStack`
 
@@ -270,7 +270,7 @@ See the [API reference](./API.md).
 - Node.js `>= 20`
 - AWS CDK `v2` (`aws-cdk-lib` `^2.232.0`)
 - `constructs` `^10.5.1`
-- `construct-resource-criteria` `^0.2.0`
+- `resource-criteria-validator` `^0.4.0`
 - `lambda-failure-detector` `^0.2.3`
 - `lambda-saturation-detector` `^0.2.3`
 

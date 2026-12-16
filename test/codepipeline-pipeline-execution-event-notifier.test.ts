@@ -214,7 +214,7 @@ describe('CodePipelinePipelineExecutionEventNotifier', () => {
           { tagKey: 'Notify', tagValues: ['false'] },
         ],
       },
-    })).toThrow('targetPipeline.tags contains duplicate tagKey: Notify');
+    })).toThrow('targetPipeline.tags contains a duplicate tagKey.');
   });
 
   it.each([

@@ -1817,7 +1817,7 @@ const targetPipeline: TargetPipeline = { ... }
 
 | **Name** | **Type** | **Description** |
 | --- | --- | --- |
-| <code><a href="#codepipeline-pipeline-execution-event-notifier.TargetPipeline.property.tags">tags</a></code> | <code>construct-resource-criteria.ConstructResourceTagCriteria[]</code> | Tag criteria applied to CodePipeline resources. |
+| <code><a href="#codepipeline-pipeline-execution-event-notifier.TargetPipeline.property.tags">tags</a></code> | <code>resource-criteria-validator.ConstructResourceTagCriteria[]</code> | Tag criteria applied to CodePipeline resources. |
 | <code><a href="#codepipeline-pipeline-execution-event-notifier.TargetPipeline.property.arns">arns</a></code> | <code>string[]</code> | Pipeline ARNs used as IAM resources for `GetPipelineExecution` and `ListTagsForResource`. |
 
 ---
@@ -1828,7 +1828,7 @@ const targetPipeline: TargetPipeline = { ... }
 public readonly tags: ConstructResourceTagCriteria[];
 ```
 
-- *Type:* construct-resource-criteria.ConstructResourceTagCriteria[]
+- *Type:* resource-criteria-validator.ConstructResourceTagCriteria[]
 
 Tag criteria applied to CodePipeline resources.
 
