@@ -114,17 +114,32 @@ const expectPipelineLookup = (): void => {
   });
 };
 
-const runHandler = async (event: CodePipelineExecutionStartedEvent) => {
-  const runner = new LocalDurableTestRunner({
-    handlerFunction: handler,
-  });
-  return runner.run({ payload: event });
+const NOTIFIER_FAILED_EVENT = 'PipelineExecutionNotifierFailed';
+
+let runner: LocalDurableTestRunner;
+let errorLog: jest.SpiedFunction<typeof console.error>;
+
+const runHandler = (event: CodePipelineExecutionStartedEvent) => runner.run({ payload: event });
+
+const failureLogLines = (): string[] => errorLog.mock.calls.map((call) => String(call[0]));
+
+const expectNoThrownFailureLog = (): void => {
+  expect(failureLogLines().some((line) => line.includes(NOTIFIER_FAILED_EVENT))).toBe(false);
+};
+
+const expectSucceeded = (execution: Awaited<ReturnType<typeof runHandler>>): void => {
+  expect(execution.getStatus()).toBe('SUCCEEDED');
+  expect(execution.getResult()).toBeUndefined();
+  expectNoThrownFailureLog();
 };
 
 describe('notifier.lambda handler', () => {
   beforeAll(async () => {
     await LocalDurableTestRunner.setupTestEnvironment({
       skipTime: true,
+    });
+    runner = new LocalDurableTestRunner({
+      handlerFunction: handler,
     });
   });
 
@@ -133,6 +148,8 @@ describe('notifier.lambda handler', () => {
   });
 
   beforeEach(() => {
+    runner.reset();
+    errorLog = jest.spyOn(console, 'error').mockImplementation(() => undefined);
     snsMock.reset();
     codepipelineMock.reset();
     snsMock.on(PublishCommand).resolves({});
@@ -146,6 +163,7 @@ describe('notifier.lambda handler', () => {
   });
 
   afterEach(() => {
+    errorLog.mockRestore();
     delete process.env.SNS_TOPIC_ARN;
     delete process.env.WAIT_INTERVAL_SECONDS;
     delete process.env.MAX_WAIT_MINUTES;
@@ -153,35 +171,33 @@ describe('notifier.lambda handler', () => {
     delete process.env.TARGET_PIPELINE_ARNS;
   });
 
-  describe('missing event.detail identity', () => {
-    it.each([
-      {
-        name: 'empty detail',
-        detail: {},
-      },
-      {
-        name: 'missing execution-id',
-        detail: { pipeline: PIPELINE_NAME, state: 'STARTED' },
-      },
-      {
-        name: 'missing pipeline',
-        detail: { 'state': 'STARTED', 'execution-id': EXECUTION_ID },
-      },
-    ])('publishes a missing-identity email when $name', async ({ detail }) => {
-      const execution = await runHandler(makeEvent(detail));
+  it.each([
+    {
+      name: 'empty detail',
+      detail: {},
+    },
+    {
+      name: 'missing execution-id',
+      detail: { pipeline: PIPELINE_NAME, state: 'STARTED' },
+    },
+    {
+      name: 'missing pipeline',
+      detail: { 'state': 'STARTED', 'execution-id': EXECUTION_ID },
+    },
+  ])('publishes a missing-identity email when $name', async ({ detail }) => {
+    const execution = await runHandler(makeEvent(detail));
 
-      expect(execution.getStatus()).toBe('SUCCEEDED');
-      expect(codepipelineMock).not.toHaveReceivedCommand(ListTagsForResourceCommand);
-      expect(codepipelineMock).not.toHaveReceivedCommand(GetPipelineExecutionCommand);
-      expectPublishedToTopic(1);
-      expectEmail(publishedEmails()[0], {
-        account: '123456789012',
-        region: 'us-east-1',
-        status: detail.state ?? '',
-        action: 'missing-identity',
-        pipeline: detail.pipeline ?? '',
-        executionId: detail['execution-id'] ?? '',
-      });
+    expectSucceeded(execution);
+    expect(codepipelineMock).not.toHaveReceivedCommand(ListTagsForResourceCommand);
+    expect(codepipelineMock).not.toHaveReceivedCommand(GetPipelineExecutionCommand);
+    expectPublishedToTopic(1);
+    expectEmail(publishedEmails()[0], {
+      account: '123456789012',
+      region: 'us-east-1',
+      status: detail.state ?? '',
+      action: 'missing-identity',
+      pipeline: detail.pipeline ?? '',
+      executionId: detail['execution-id'] ?? '',
     });
   });
 
@@ -192,7 +208,7 @@ describe('notifier.lambda handler', () => {
 
     const execution = await runHandler(makeEvent());
 
-    expect(execution.getStatus()).toBe('SUCCEEDED');
+    expectSucceeded(execution);
     expect(codepipelineMock).not.toHaveReceivedCommand(ListTagsForResourceCommand);
     expect(codepipelineMock).not.toHaveReceivedCommand(GetPipelineExecutionCommand);
     expect(snsMock).not.toHaveReceivedCommand(PublishCommand);
@@ -206,7 +222,7 @@ describe('notifier.lambda handler', () => {
 
     const execution = await runHandler(makeEvent());
 
-    expect(execution.getStatus()).toBe('SUCCEEDED');
+    expectSucceeded(execution);
     expect(codepipelineMock).toHaveReceivedCommandTimes(ListTagsForResourceCommand, 1);
     expect(codepipelineMock).toHaveReceivedCommandTimes(GetPipelineExecutionCommand, 1);
     expectPipelineLookup();
@@ -219,7 +235,7 @@ describe('notifier.lambda handler', () => {
 
     const execution = await runHandler(makeEvent());
 
-    expect(execution.getStatus()).toBe('SUCCEEDED');
+    expectSucceeded(execution);
     expect(codepipelineMock).toHaveReceivedCommandTimes(ListTagsForResourceCommand, 1);
     expect(codepipelineMock).toHaveReceivedCommandWith(ListTagsForResourceCommand, {
       resourceArn: PIPELINE_ARN,
@@ -233,8 +249,9 @@ describe('notifier.lambda handler', () => {
       pipelineExecution: { status: 'Succeeded' },
     });
 
-    await runHandler(makeEvent());
+    const execution = await runHandler(makeEvent());
 
+    expectSucceeded(execution);
     expect(codepipelineMock).toHaveReceivedCommandWith(ListTagsForResourceCommand, {
       resourceArn: PIPELINE_ARN,
     });
@@ -245,8 +262,9 @@ describe('notifier.lambda handler', () => {
       pipelineExecution: { status: 'Succeeded' },
     });
 
-    await runHandler(makeEvent(undefined, []));
+    const execution = await runHandler(makeEvent(undefined, []));
 
+    expectSucceeded(execution);
     expect(codepipelineMock).toHaveReceivedCommandWith(ListTagsForResourceCommand, {
       resourceArn: PIPELINE_ARN,
     });
@@ -261,57 +279,63 @@ describe('notifier.lambda handler', () => {
     });
 
     expect(execution.getStatus()).toBe('FAILED');
+    expect(execution.getError().errorMessage).toContain(
+      `Unable to resolve pipeline ARN for ${PIPELINE_NAME}: region is , account is , resources are [], `
+      + 'expected an EventBridge pipeline ARN or both region and account.',
+    );
+    const failureLog = failureLogLines().find((line) => line.includes(NOTIFIER_FAILED_EVENT));
+    expect(failureLog).toEqual(expect.stringContaining(PIPELINE_NAME));
+    expect(failureLog).toEqual(expect.stringContaining(EXECUTION_ID));
+    expect(failureLog).toEqual(expect.not.stringContaining(TOPIC_ARN));
     expect(codepipelineMock).not.toHaveReceivedCommand(ListTagsForResourceCommand);
     expect(codepipelineMock).not.toHaveReceivedCommand(GetPipelineExecutionCommand);
     expect(snsMock).not.toHaveReceivedCommand(PublishCommand);
   });
 
-  describe('terminal execution status', () => {
-    it.each([
-      { status: 'Succeeded', observedState: 'SUCCEEDED' },
-      { status: 'Failed', observedState: 'FAILED' },
-      { status: 'Stopped', observedState: 'STOPPED' },
-      { status: 'Superseded', observedState: 'SUPERSEDED' },
-    ])('stops waiting when status becomes $status', async ({ status, observedState }) => {
-      codepipelineMock.on(GetPipelineExecutionCommand).resolvesOnce({
-        pipelineExecution: { status: status as unknown as PipelineExecutionStatus },
-      });
-
-      const execution = await runHandler(makeEvent());
-
-      expect(execution.getStatus()).toBe('SUCCEEDED');
-      expect(codepipelineMock).toHaveReceivedCommandTimes(GetPipelineExecutionCommand, 1);
-      expectPipelineLookup();
-      expectPublishedToTopic(2);
-      const emails = publishedEmails();
-      expectEmail(emails[0], {
-        account: '123456789012',
-        region: 'us-east-1',
-        status: 'STARTED',
-        action: 'started',
-        pipeline: PIPELINE_NAME,
-        executionId: EXECUTION_ID,
-      });
-      expectEmail(emails[1], {
-        account: '123456789012',
-        region: 'us-east-1',
-        status: observedState,
-        action: 'status-changed',
-        pipeline: PIPELINE_NAME,
-        executionId: EXECUTION_ID,
-      });
-      expect(emails.some((email) => email.subject.endsWith(' timed-out'))).toBe(false);
-      const history = JSON.stringify(execution.getHistoryEvents());
-      expect(history).toContain(PIPELINE_NAME);
-      expect(history).toContain(EXECUTION_ID);
-      expect(history).not.toContain(TOPIC_ARN);
-      expect(execution.getOperations().map((operation) => operation.getName())).toEqual([
-        'resolve-target-pipeline',
-        'publish-started',
-        'get-status-0',
-        'publish-status-0',
-      ]);
+  it.each([
+    { status: 'Succeeded', observedState: 'SUCCEEDED' },
+    { status: 'Failed', observedState: 'FAILED' },
+    { status: 'Stopped', observedState: 'STOPPED' },
+    { status: 'Superseded', observedState: 'SUPERSEDED' },
+  ])('stops waiting when status becomes $status', async ({ status, observedState }) => {
+    codepipelineMock.on(GetPipelineExecutionCommand).resolvesOnce({
+      pipelineExecution: { status: status as unknown as PipelineExecutionStatus },
     });
+
+    const execution = await runHandler(makeEvent());
+
+    expectSucceeded(execution);
+    expect(codepipelineMock).toHaveReceivedCommandTimes(GetPipelineExecutionCommand, 1);
+    expectPipelineLookup();
+    expectPublishedToTopic(2);
+    const emails = publishedEmails();
+    expectEmail(emails[0], {
+      account: '123456789012',
+      region: 'us-east-1',
+      status: 'STARTED',
+      action: 'started',
+      pipeline: PIPELINE_NAME,
+      executionId: EXECUTION_ID,
+    });
+    expectEmail(emails[1], {
+      account: '123456789012',
+      region: 'us-east-1',
+      status: observedState,
+      action: 'status-changed',
+      pipeline: PIPELINE_NAME,
+      executionId: EXECUTION_ID,
+    });
+    expect(emails.some((email) => email.subject.endsWith(' timed-out'))).toBe(false);
+    const history = JSON.stringify(execution.getHistoryEvents());
+    expect(history).toContain(PIPELINE_NAME);
+    expect(history).toContain(EXECUTION_ID);
+    expect(history).not.toContain(TOPIC_ARN);
+    expect(execution.getOperations().map((operation) => operation.getName())).toEqual([
+      'resolve-target-pipeline',
+      'publish-started',
+      'get-status-0',
+      'publish-status-0',
+    ]);
   });
 
   it('publishes status transitions until a terminal state', async () => {
@@ -323,7 +347,7 @@ describe('notifier.lambda handler', () => {
 
     const execution = await runHandler(makeEvent());
 
-    expect(execution.getStatus()).toBe('SUCCEEDED');
+    expectSucceeded(execution);
     expect(codepipelineMock).toHaveReceivedCommandTimes(GetPipelineExecutionCommand, 3);
     expectPipelineLookup();
     expectPublishedToTopic(3);
@@ -342,12 +366,10 @@ describe('notifier.lambda handler', () => {
       pipelineExecution: { status: 'InProgress' },
     });
 
-    const errorLog = jest.spyOn(console, 'error').mockImplementation(() => undefined);
     const execution = await runHandler(makeEvent());
 
-    expect(execution.getStatus()).toBe('SUCCEEDED');
+    expectSucceeded(execution);
     expect(errorLog).toHaveBeenCalledWith(expect.stringContaining('PipelineExecutionWaitTimedOut'));
-    errorLog.mockRestore();
     expect(codepipelineMock).toHaveReceivedCommandTimes(GetPipelineExecutionCommand, 2);
     expectPipelineLookup();
     const emails = publishedEmails();
@@ -362,11 +384,12 @@ describe('notifier.lambda handler', () => {
       pipelineExecution: { status: 'Succeeded' },
     });
 
-    await runHandler(makeEvent({
+    const execution = await runHandler(makeEvent({
       'pipeline': PIPELINE_NAME,
       'execution-id': EXECUTION_ID,
     }));
 
+    expectSucceeded(execution);
     expectPublishedToTopic(2);
     expect(publishedEmails()[0].subject).toBe(`[123456789012] ${PIPELINE_NAME} STARTED started`);
   });
@@ -386,7 +409,7 @@ describe('notifier.lambda handler', () => {
 
     const execution = await runHandler(makeEvent());
 
-    expect(execution.getStatus()).toBe('SUCCEEDED');
+    expectSucceeded(execution);
     expect(codepipelineMock).toHaveReceivedCommandTimes(GetPipelineExecutionCommand, 1);
     expectPipelineLookup();
     expectPublishedToTopic(2);
