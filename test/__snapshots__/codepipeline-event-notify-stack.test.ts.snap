@@ -17,7 +17,7 @@ exports[`CodePipelineEventNotifyStack deploys the notifier with default durable 
         },
         "FunctionVersion": {
           "Fn::GetAtt": [
-            "CodePipelinePipelineExecutionEventNotifierNotifierFunctionCurrentVersionD51FF022b8cb28df71d471ac193dd7de91d8de93",
+            "CodePipelinePipelineExecutionEventNotifierNotifierFunctionCurrentVersionD51FF0221a07c7d68f392f9024d43f4ab6a11d39",
             "Version",
           ],
         },
@@ -25,7 +25,7 @@ exports[`CodePipelineEventNotifyStack deploys the notifier with default durable 
       },
       "Type": "AWS::Lambda::Alias",
     },
-    "CodePipelinePipelineExecutionEventNotifierNotifierFunctionCurrentVersionD51FF022b8cb28df71d471ac193dd7de91d8de93": {
+    "CodePipelinePipelineExecutionEventNotifierNotifierFunctionCurrentVersionD51FF0221a07c7d68f392f9024d43f4ab6a11d39": {
       "Metadata": {
         "aws:cdk:do-not-refactor": true,
       },
