@@ -63,7 +63,7 @@ exports[`CodePipelinePipelineExecutionEventNotifier template snapshots for major
         },
         "FunctionVersion": {
           "Fn::GetAtt": [
-            "NotifierNotifierFunctionCurrentVersion5306DED16fc5a65d155e566308be4c9111e27f48",
+            "NotifierNotifierFunctionCurrentVersion5306DED136d30239ab17df7cc8496182e70df325",
             "Version",
           ],
         },
@@ -71,7 +71,7 @@ exports[`CodePipelinePipelineExecutionEventNotifier template snapshots for major
       },
       "Type": "AWS::Lambda::Alias",
     },
-    "NotifierNotifierFunctionCurrentVersion5306DED16fc5a65d155e566308be4c9111e27f48": {
+    "NotifierNotifierFunctionCurrentVersion5306DED136d30239ab17df7cc8496182e70df325": {
       "Metadata": {
         "aws:cdk:do-not-refactor": true,
       },
@@ -291,7 +291,7 @@ exports[`CodePipelinePipelineExecutionEventNotifier template snapshots for major
         },
         "FunctionVersion": {
           "Fn::GetAtt": [
-            "NotifierNotifierFunctionCurrentVersion5306DED100023439839c4223d2b675e6de581ecd",
+            "NotifierNotifierFunctionCurrentVersion5306DED10cdb0726dca12a9d5fd8d69093836d91",
             "Version",
           ],
         },
@@ -299,7 +299,7 @@ exports[`CodePipelinePipelineExecutionEventNotifier template snapshots for major
       },
       "Type": "AWS::Lambda::Alias",
     },
-    "NotifierNotifierFunctionCurrentVersion5306DED100023439839c4223d2b675e6de581ecd": {
+    "NotifierNotifierFunctionCurrentVersion5306DED10cdb0726dca12a9d5fd8d69093836d91": {
       "Metadata": {
         "aws:cdk:do-not-refactor": true,
       },
@@ -538,7 +538,7 @@ exports[`CodePipelinePipelineExecutionEventNotifier template snapshots for major
         },
         "FunctionVersion": {
           "Fn::GetAtt": [
-            "NotifierNotifierFunctionCurrentVersion5306DED195d057592569ac85a6d104e57f5768bd",
+            "NotifierNotifierFunctionCurrentVersion5306DED1ddab685e7a107eb998ec6bb4327d59ba",
             "Version",
           ],
         },
@@ -546,7 +546,7 @@ exports[`CodePipelinePipelineExecutionEventNotifier template snapshots for major
       },
       "Type": "AWS::Lambda::Alias",
     },
-    "NotifierNotifierFunctionCurrentVersion5306DED195d057592569ac85a6d104e57f5768bd": {
+    "NotifierNotifierFunctionCurrentVersion5306DED1ddab685e7a107eb998ec6bb4327d59ba": {
       "Metadata": {
         "aws:cdk:do-not-refactor": true,
       },
@@ -788,7 +788,7 @@ exports[`CodePipelinePipelineExecutionEventNotifier template snapshots for major
         },
         "FunctionVersion": {
           "Fn::GetAtt": [
-            "NotifierNotifierFunctionCurrentVersion5306DED1915e483ffbac6ddc5fdb3519aceab31d",
+            "NotifierNotifierFunctionCurrentVersion5306DED1a3f8894894629b96308d94b033d6f71b",
             "Version",
           ],
         },
@@ -796,7 +796,7 @@ exports[`CodePipelinePipelineExecutionEventNotifier template snapshots for major
       },
       "Type": "AWS::Lambda::Alias",
     },
-    "NotifierNotifierFunctionCurrentVersion5306DED1915e483ffbac6ddc5fdb3519aceab31d": {
+    "NotifierNotifierFunctionCurrentVersion5306DED1a3f8894894629b96308d94b033d6f71b": {
       "Metadata": {
         "aws:cdk:do-not-refactor": true,
       },
@@ -1160,7 +1160,7 @@ exports[`CodePipelinePipelineExecutionEventNotifier template snapshots for major
         },
         "FunctionVersion": {
           "Fn::GetAtt": [
-            "NotifierNotifierFunctionCurrentVersion5306DED195d057592569ac85a6d104e57f5768bd",
+            "NotifierNotifierFunctionCurrentVersion5306DED1ddab685e7a107eb998ec6bb4327d59ba",
             "Version",
           ],
         },
@@ -1168,7 +1168,7 @@ exports[`CodePipelinePipelineExecutionEventNotifier template snapshots for major
       },
       "Type": "AWS::Lambda::Alias",
     },
-    "NotifierNotifierFunctionCurrentVersion5306DED195d057592569ac85a6d104e57f5768bd": {
+    "NotifierNotifierFunctionCurrentVersion5306DED1ddab685e7a107eb998ec6bb4327d59ba": {
       "Metadata": {
         "aws:cdk:do-not-refactor": true,
       },
@@ -1410,7 +1410,7 @@ exports[`CodePipelinePipelineExecutionEventNotifier template snapshots for major
         },
         "FunctionVersion": {
           "Fn::GetAtt": [
-            "NotifierNotifierFunctionCurrentVersion5306DED195d057592569ac85a6d104e57f5768bd",
+            "NotifierNotifierFunctionCurrentVersion5306DED1ddab685e7a107eb998ec6bb4327d59ba",
             "Version",
           ],
         },
@@ -1418,7 +1418,7 @@ exports[`CodePipelinePipelineExecutionEventNotifier template snapshots for major
       },
       "Type": "AWS::Lambda::Alias",
     },
-    "NotifierNotifierFunctionCurrentVersion5306DED195d057592569ac85a6d104e57f5768bd": {
+    "NotifierNotifierFunctionCurrentVersion5306DED1ddab685e7a107eb998ec6bb4327d59ba": {
       "Metadata": {
         "aws:cdk:do-not-refactor": true,
       },
